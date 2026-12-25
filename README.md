@@ -27,10 +27,23 @@ If a match reaches bedtime (5:30) it is called off: you move on without a prize.
 ## Prototype
 `prototype/` tests the loop. Open `prototype/index.html`.
 - `sim.js`: the match (`World`), the kids (`Kid`) and the run (`Run`). Seeded, with no drawing.
-- `game.js`: drawing, input, menus
+- `art.js`: the craft box. Crayon, cut paper, cardboard, tape and stroke lettering, all made in code.
+- `toys.js`: every picture: toys (with their stickers on), towers, forts and damage, kids, icons, yards, houses.
+- `paper.js`: paper for the page: buttons, notes, signs and full-screen backgrounds, cut to each element's size.
+- `game.js`: the board, the controls and the screens
 - `balance.js`: headless bots. `node prototype/balance.js runs|kids|rules|trophies|solo|skill [n] [only]`.
   `BOOST=.6,1.1,...` overrides how rich each house is, `SEED=12` shifts the seeds so runs can be split up.
 - `playtest.js`: plays it with real taps on an emulated iPhone and saves screenshots.
+
+## Look and controls
+- Made by a kid at a kitchen table: wax crayon, cut paper, corrugated cardboard. No downloaded art, one Google font.
+- Yours: yellow, smiling, paper hats, white paper edge. Theirs: red, hatched, scowling, spiky, dark paper edge.
+  The two sides have to read by brightness and outline too, not only by hue.
+- Nothing is painted during a fight. Sprites are drawn once, ahead of time while a menu is open (`warm` in `game.js`).
+  Packing them onto one shared sheet was tried and was much slower in testing.
+- Rules are taped to the playmat in the gaps between the road, and light up when they fire. Tap one to read it.
+- Hold a toy to keep sending it. Tap a toy in the line to put it back. The bar behind a price fills as you save.
+- Every house has its own yard. First-time tips show once each (`house-rules-tips` in localStorage).
 
 ## History (in git)
 1. Five lanes, turn-based. Hard to follow, and stepped turns weren't fun to watch.
