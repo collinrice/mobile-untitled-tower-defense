@@ -1,36 +1,33 @@
-// Bots play whole runs. node balance.js [runs] [hold|charge|waves]
-// "careless" drops toys at random; "careful" tries 40 layouts and keeps the best; both pick rules.
-const H = require('./sim.js'); const N = +process.argv[2] || 150, ONLY = process.argv[3];
-let s = 1; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-const pick = a => a[Math.floor(rnd() * a.length)], shuf = a => a.map(x => [rnd(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-const cells = []; for (let r = H.MY_ROW; r < H.ROWS; r++) for (let c = 0; c < H.COLS; c++) cells.push({ r, c });
-const layout = bag => { const cs = shuf(cells); return bag.slice(0, 15).map((type, i) => ({ type, ...cs[i] })); };
-const best = (bag, theirs, rules, charge, tries) => { let b; for (let i = 0; i < tries; i++) { const mine = layout(bag), o = H.simulate({ mine, theirs, rules, charge }); if (!b || o.lost < b.lost) b = o; if (!b.lost) break; } return b; };
-function run(tries, charge, smart) {
-  let hearts = H.HEARTS, bag = [...(charge ? H.START_CHARGE : H.START)], rules = [], log = [], longest = 0;
-  for (let w = 0; w < 8; w++) {
-    const theirs = H.parse(pick(H.WAVES[w])); const o = best(bag, theirs, rules, charge, tries);
-    hearts -= o.lost; longest = Math.max(longest, o.longest); log.push(o.lost);
-    if (hearts <= 0) return { w, hearts, rules, log, longest };
-    const offers = shuf(Object.keys(H.RULES).filter(k => !rules.includes(k) && (!H.RULES[k].needs || rules.includes(H.RULES[k].needs)))).slice(0, 3).map(k => ({ k, toy: pick(['B', 'P', 'S']) }));
-    if (w === 7) break;
-    let ch = offers[0];
-    const nx = H.parse(pick(H.WAVES[w + 1]));
-    const opt = offers.map(x => ({ rules: rules.length >= 5 ? [...rules.slice(1), x.k] : [...rules, x.k], bag: [...bag, x.toy] })).concat({ rules, bag: [...bag, 'P', 'B'] });
-    const c = smart ? opt.map(o => [best(o.bag, nx, o.rules, charge, 12).lost, o]).sort((a, b) => a[0] - b[0])[0][1] : pick(opt);
-    rules = c.rules; bag = c.bag;
+// Bots play whole runs with different spending habits.
+// node balance.js plans [runs]   which habits win?      node balance.js rules [runs]   does a rule change which habit wins?
+const G = require('./sim.js'); if (process.env.TUNE) [G.TUNE.base, G.TUNE.grow] = process.env.TUNE.split(',').map(Number);
+const N = +process.argv[3] || 40, what = process.argv[2] || 'plans';
+const list = s => s.split(' ').map(x => { const [i, k] = x.split(':'); return [+i, k]; });
+const HABITS = { // plot:thing, bought in order
+  units:   list('2:box 3:box 2:robots 0:box 3:poppers 1:box 0:robots 1:poppers 4:box 5:box 4:robots 5:robots'),
+  towers:  list('2:tower 3:tower 2:lob 0:tower 1:tower 3:long 0:lob 1:lob 4:tower 5:tower 4:lob 5:long'),
+  mixed:   list('2:box 3:tower 3:lob 2:robots 0:tower 1:box 0:long 1:poppers 4:pig 5:tower 5:lob 4:collector'),
+  greedy:  list('3:tower 4:pig 2:box 5:pig 3:lob 2:robots 4:collector 0:tower 0:long 1:box 1:poppers 5:saver'),
+  squads:  list('3:tower 2:box'),
+};
+function run(seed, habit, force) {
+  const w = new G.World(seed); if (force) w.rules = [force]; const todo = [...(HABITS[habit] || [])]; let secs = [], r = seed * 7919 % 2147483647 || 1; const rnd = () => (r = r * 48271 % 2147483647) / 2147483647;
+  while (true) {
+    if (w.phase === 'plan') {
+      if (w.offers) w.choose(force === undefined ? w.offers[0] : null);
+      if (habit === 'random') { for (let k = 0; k < 6; k++) { const i = Math.floor(rnd() * 6), p = w.plots[i], o = p.kind ? G.BUILD[p.kind].ups : Object.keys(G.BUILD), c = o[Math.floor(rnd() * o.length)]; p.kind ? w.upgrade(i, c) : w.build(i, c); } }
+      else while (todo.length) { const [i, k] = todo[0]; if (!(G.BUILD[k] ? w.build(i, k) : w.upgrade(i, k))) break; todo.shift(); }
+      w.start(); var t0 = w.t;
+    }
+    let g = 0; while (w.phase === 'fight' && g++ < 9000) { w.tick(1 / 30); w.events.length = 0;
+      if (g % 15 === 0) { const near = w.units.some(u => u.side === 'them' && u.s > G.LEN * .7), spare = habit === 'squads' ? w.units.filter(u => u.side === 'me').length < 9 : near && (habit !== 'random' || rnd() < .2); if (spare) w.squad((g / 15) % 3); } }
+    secs.push(g / 30); if (g >= 9000) return { w, secs, stuck: true, won: false };
+    if (w.phase !== 'plan') return { w, secs, won: w.phase === 'won' };
   }
-  return { w: 8, hearts, rules, log, longest };
 }
-for (const charge of [false, true]) {
-  if (ONLY && ONLY !== (charge ? 'charge' : 'hold')) continue;
-  for (const [name, t, sm] of [['careless', 1, false], ['okay', 6, false], ['careful', 40, true]]) {
-    const R = Array.from({ length: name === 'careful' ? Math.ceil(N / 3) : N }, () => run(t, charge, sm));
-    const win = R.filter(r => r.w === 8).length / R.length;
-    const per = [...Array(8)].map((_, i) => { const x = R.map(r => r.log[i]).filter(x => x !== undefined); return x.length ? (x.reduce((a, b) => a + b, 0) / x.length).toFixed(1) : '-'; });
-    console.log(charge ? 'CHARGE' : 'HOLD  ', name.padEnd(9), 'win', (win * 100).toFixed(0) + '%', '| hearts lost per wave', per.join(' '), '| perfect', R.filter(r => r.hearts === 10).length, '| longest chain', Math.max(...R.map(r => r.longest)));
-  }
-  const tally = {}; for (let i = 0; i < N * 3; i++) { const r = run(4, charge, false); for (const k of r.rules) { tally[k] ??= [0, 0]; tally[k][0]++; if (r.w === 8) tally[k][1]++; } }
-  console.log('   win rate when held:', Object.entries(tally).map(([k, [n, w]]) => `${k} ${(100 * w / n).toFixed(0)}%`).join('  '));
-}
-if (!ONLY || ONLY === 'waves') for (let w = 0; w < 8; w++) console.log('wave', w + 1, H.WAVES[w].map(g => { let n = 0; for (let i = 0; i < 60; i++) n += best([...H.START, 'P', 'B', 'S', 'P', 'B', 'S', 'P'].slice(0, 5 + w), H.parse(g), [], false, 6).lost; return (n / 60).toFixed(1); }).join('  '));
+const pct = x => (100 * x).toFixed(0).padStart(3) + '%', avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+if (what === 'plans') for (const h of process.argv[4] ? process.argv[4].split(',') : [...Object.keys(HABITS), 'random']) {
+  const R = Array.from({ length: N }, (_, i) => run(i + 1, h)); const at = {}; R.filter(r => !r.won).forEach(r => at[r.w.wave + 1] = (at[r.w.wave + 1] || 0) + 1);
+  console.log(h.padEnd(8), 'win', pct(avg(R.map(r => +r.won))), ' hearts if won', (avg(R.filter(r => r.won).map(r => r.w.hearts)) || 0).toFixed(1), ' fight secs', avg(R.flatMap(r => r.secs)).toFixed(0), 'max', Math.max(...R.flatMap(r => r.secs)).toFixed(0), ' lost on wave', JSON.stringify(at), ' chain', Math.max(...R.map(r => r.w.bestChain)), R.some(r => r.stuck) ? 'STUCK' : '');
+} else { const hs = ['units', 'towers', 'mixed'], keys = process.argv[4] ? process.argv[4].split(',') : [null, ...Object.keys(G.RULES)];
+  for (const k of keys) { const s = hs.map(h => { const R = Array.from({ length: N }, (_, i) => run(i + 1, h, k === 'none' ? null : k)); return avg(R.map(r => r.won ? 10 + r.w.hearts : r.w.wave)); }); console.log((k || 'no rule').padEnd(9), hs.map((h, i) => h + ' ' + s[i].toFixed(1).padStart(4)).join('   ')); } }
