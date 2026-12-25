@@ -30,6 +30,7 @@ If a match reaches bedtime (5:30) it is called off: you move on without a prize.
 - `game.js`: drawing, input, menus
 - `balance.js`: headless bots. `node prototype/balance.js runs|kids|rules|trophies|solo|skill [n] [only]`.
   `BOOST=.6,1.1,...` overrides how rich each house is, `SEED=12` shifts the seeds so runs can be split up.
+- `playtest.js`: plays it with real taps on an emulated iPhone and saves screenshots.
 
 ## History (in git)
 1. Five lanes, turn-based. Hard to follow, and stepped turns weren't fun to watch.
