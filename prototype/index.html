@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>House Rules prototype</title>
-<meta name="claude:search" content="A rough playable prototype of House Rules, a portrait phone game mixing tower defense, light economy and lane battling. The player spends coins on toy boxes, towers and piggy banks along one winding road on a play rug, sends in squads, and picks rules that apply to both sides. Flat toy shapes on a blue rug with paper notes for rules. Similar in spirit to Thronefall and Clash Royale.">
+<meta name="claude:search" content="A rough playable prototype of House Rules, a portrait phone game where two toy forts fight along one winding road. The player spends coins on toys, towers, a piggy bank and birthdays; each birthday unlocks a toy and adds a rule that applies to both sides. Knock down all three walls of the rival fort to win. Flat yellow and red toys on a blue play rug. Similar in spirit to Age of War and Clash Royale.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap">
 <style>
@@ -14,32 +14,32 @@ body{background:var(--deep);color:#fff;font:15px/1.3 system-ui,-apple-system,san
 #app{height:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;position:relative;overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-action:manipulation;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#hud{display:flex;align-items:center;gap:12px;padding:0 16px;height:40px;flex:none}
-#hud b{font-size:16px}#hearts{flex:1;display:flex;gap:3px;justify-content:center}
-#hearts i{width:12px;height:12px;border-radius:50%;background:#ef5350;transition:.3s}#hearts i.off{background:#ffffff26;transform:scale(.6)}
-#menu{height:40px;text-decoration:underline;text-underline-offset:3px}
-#notes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 12px 6px;height:46px;flex:none}
-#notes>*{border-radius:3px;font:14px/1 'Patrick Hand',system-ui;position:relative;display:grid;place-items:center;text-align:center;padding:2px}
-#notes button{background:var(--paper);color:var(--ink);box-shadow:0 2px 0 #0004}
+#hud{display:flex;align-items:center;gap:10px;padding:0 14px;height:36px;flex:none;font-size:14px}
+.bar{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;height:13px}.bar i{background:#ffffff1f;border-radius:3px;overflow:hidden}.bar i::before{content:"";display:block;height:100%;width:var(--w);background:var(--me);transition:width .2s}
+#themb{direction:rtl}#themb i::before{background:#ef5350}#time{font-weight:700;font-variant-numeric:tabular-nums;min-width:38px;text-align:center}
+#menu{height:36px;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+#notes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:0 10px 6px;height:44px;flex:none}
+#notes>*{border-radius:3px;font:13px/1 'Patrick Hand',system-ui;position:relative;display:grid;place-items:center;text-align:center;padding:2px}
+#notes button{background:var(--paper);color:var(--ink);border-bottom:4px solid var(--me)}#notes button.them{border-color:#ef5350}
 #notes button:nth-child(odd){transform:rotate(-1.5deg)}#notes button:nth-child(even){transform:rotate(1.2deg)}
-#notes span{border:1.5px dashed #ffffff30}#notes button.lit{background:var(--me)}
-#notes em{position:absolute;right:-4px;top:-4px;min-width:20px;height:18px;padding:0 4px;border-radius:9px;background:var(--ink);color:#fff;font:700 13px/18px system-ui}
+#notes span{border:1.5px dashed #ffffff2b}#notes button.lit{background:#ffe48e}
 #stage{flex:1;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #shout{position:absolute;left:0;right:0;top:42%;text-align:center;font:50px/1 'Patrick Hand',system-ui;pointer-events:none;opacity:0;text-shadow:0 3px 0 #0009}
-#panel{flex:none;padding:6px 12px 12px;background:#10243c}
-#line{display:flex;align-items:center;gap:10px;height:50px;margin-bottom:6px}
-#coins{display:flex;align-items:center;gap:6px;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-#coins::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--me);box-shadow:inset 0 0 0 4px #d9a300}
-#info{flex:1;font-size:14px;line-height:1.2;max-height:51px;overflow:hidden}#info b{display:block}
-#go{background:var(--me);color:var(--ink);font-weight:700;font-size:18px;min-width:84px;height:46px;border-radius:13px;box-shadow:0 4px 0 #a87a00;padding:0 14px}
-#go:active{transform:translateY(3px);box-shadow:0 1px 0 #a87a00}
-#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:100px}
-.buy{background:#234a73;border-radius:10px;padding:5px 7px 6px;text-align:left;position:relative;display:flex;flex-direction:column;box-shadow:0 3px 0 #0b1a2d}
-.buy:active{transform:translateY(2px);box-shadow:0 1px 0 #0b1a2d}
-.buy canvas{position:static;width:44px;height:36px}.buy b{font-size:14px;line-height:1.1}.buy span{font-size:13px;line-height:1.15;color:#d5e2f2}
-.buy em{position:absolute;right:7px;top:7px;font-style:normal;font-weight:700;font-size:16px;display:flex;align-items:center;gap:4px}
-.buy em::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--me)}
-.buy.poor{opacity:.45}.buy.no{animation:no .25s}@keyframes no{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#banner{position:absolute;left:20px;right:20px;top:50%;transform:translateY(-50%) scale(.8) rotate(-1deg);background:var(--paper);color:var(--ink);border-radius:8px;border-bottom:8px solid #ef5350;padding:14px 18px;opacity:0;visibility:hidden;transition:.18s;font-size:16px;box-shadow:0 8px 0 #0004;text-align:left}
+#banner.up{opacity:1;visibility:visible;transform:translateY(-50%) rotate(-1deg)}#banner b{display:block;font:27px/1.1 'Patrick Hand',system-ui}
+#panel{flex:none;padding:5px 10px 10px;background:#10243c}
+#line{display:flex;align-items:center;gap:10px;height:44px;margin-bottom:5px}
+#coins{display:flex;align-items:center;gap:6px;font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;min-width:62px}
+#coins::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--me);box-shadow:inset 0 0 0 4px #d9a300}
+#info{flex:1;font-size:14px;line-height:1.2;max-height:34px;overflow:hidden}
+#pause{height:44px;padding:0 14px;border-radius:12px;font-weight:700;background:#fff;color:var(--ink);font-size:16px}#pause.on{background:var(--me)}
+#units,#buys{display:grid;gap:6px}#units{height:76px;margin-bottom:6px}#buys{grid-template-columns:1fr 1fr;height:46px}
+.buy{background:#234a73;border-radius:9px;position:relative;box-shadow:0 3px 0 #0b1a2d;text-align:center;font-size:13px;line-height:1.1}
+.buy:active{transform:translateY(2px);box-shadow:0 1px 0 #0b1a2d}.buy canvas{position:static;display:block;width:44px;height:36px;margin:2px auto 0}.buy b{display:block;font-size:13px}
+.buy em{font-style:normal;font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:4px;margin-top:3px}.buy em::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--me)}
+.buy.poor{opacity:.5}.buy.lock{opacity:.35}.buy.lock em::before{display:none}.buy.no{animation:no .25s}@keyframes no{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#buys .buy{display:flex;align-items:center;gap:8px;text-align:left;padding:0 10px}#buys b{font-size:14px;flex:1}#buys span{font-weight:400;font-size:13px;color:#d5e2f2;display:block}#buys em{margin:0}
+.opt{padding:6px 8px;text-align:left}.opt span{font-size:13px;display:block;line-height:1.15;color:#d5e2f2}.opt em{position:absolute;right:8px;top:3px}
 #sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);color:var(--ink);padding:10px 14px 16px;border-radius:16px 16px 0 0;transform:translateY(105%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.9,.3,1),visibility .28s;max-height:100%;overflow:auto;touch-action:pan-y;font-size:16px}
 #sheet.up{transform:none;visibility:visible}#sheet.peek{transform:translateY(calc(100% - 64px))}
 #sheet.full{top:0;border-radius:0;display:flex;flex-direction:column;justify-content:center}
@@ -55,10 +55,10 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </head>
 <body>
 <div id="app">
-  <div id="hud"><b id="wave">Wave 1 of 10</b><div id="hearts" role="img"></div><button id="menu">Menu</button></div>
+  <div id="hud"><span>You</span><div class="bar" id="meb" role="img"></div><div id="time">0:00</div><div class="bar" id="themb" role="img"></div><span>Them</span><button id="menu">Menu</button></div>
   <div id="notes"></div>
-  <div id="stage"><canvas id="cv"></canvas><div id="shout"></div></div>
-  <div id="panel"><div id="line"><div id="coins">0</div><div id="info"></div><button id="go">Go</button></div><div id="cards"></div></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="shout"></div><button id="banner"></button></div>
+  <div id="panel"><div id="line"><div id="coins">0</div><div id="info"></div><button id="pause">Time out</button></div><div id="units"></div><div id="buys"></div></div>
   <div id="sheet"></div>
 </div>
 <script src="sim.js"></script>

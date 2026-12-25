@@ -1,22 +1,27 @@
 # House Rules (working title)
 
-A portrait phone game: tower defense, light economy and lane battling, in runs of about 10 minutes.
-Defend a cardboard fort from your sibling's toys. The rules you add apply to both sides.
+A portrait phone game: two toy forts, one road. You and your sibling spend pocket money on toys,
+towers and birthdays, and every rule you add applies to both sides.
 
 ## Decided so far
-- One long winding road on a play rug. No panning, no turns, real-time movement.
-- One purse of coins for everything: units, towers, economy, upgrades, emergency squads.
-- Plan with no time limit, press go, watch the wave. Light involvement during it.
-- No upgrade is only a bigger number. Rules change what pieces do or how they relate.
-- Great runs can feel completely broken, but rarely.
-- Between runs: new pieces that add options, and harder tiers.
+- One long winding road. No panning, no turns, real-time movement.
+- Fort against fort. The sibling plays by exactly the same rules, costs and commands as you.
+- One purse for everything: toys, towers, economy, birthdays.
+- Birthdays are the tech tree: each unlocks a toy and lets you add one of three house rules.
+- Order and timing matter. Everyone marches at one pace, so the order you send is the order that arrives.
+- "Time out" freezes the game for as long as you like, and you can still spend.
+- Three walls per fort. Losing one throws the attackers back, so a match has comebacks.
+- Great runs can feel completely broken, but rarely. No upgrade is only a bigger number.
 - No sound, so every hit has to be seen.
 
 ## Prototype
 `prototype/` is a grey-box for testing the loop, not final art or code. Open `prototype/index.html`.
-- `sim.js`: the fight, pieces, waves and rules. Seeded, with no drawing.
+- `sim.js`: the fight, toys, rules and the sibling. Seeded, with no drawing.
 - `game.js`: drawing, input, menus
-- `balance.js`: bots with different spending habits. `node prototype/balance.js plans` or `rules`
+- `balance.js`: headless matches. `node prototype/balance.js levels|styles|rules|skill|duels|armies [n]`
 
-History: prototype 1 (five lanes, turn-based) is in git at the previous commit. It was hard to
-follow and the stepped turns weren't fun to watch.
+## History (in git)
+1. Five lanes, turn-based. Hard to follow, and stepped turns weren't fun to watch.
+2. One road, ten waves, building spots and a rally flag. Readable, but coin choices felt flat and
+   interest dropped around wave 5. The flag wasn't fun.
+3. Fort against fort, inspired by Age of War. Current.
