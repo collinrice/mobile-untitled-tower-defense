@@ -1,17 +1,17 @@
-// House Rules, prototype 3: drawing, input and menus. Everything that decides a fight is in sim.js.
+// House Rules, prototype 4: drawing, input and menus. Everything that decides a fight is in sim.js.
 {
   const G = window.HR, $ = id => document.getElementById(id);
-  const { UNITS, ORDER, AGES, BDAY, PIG, PIG_PAY, TOWER, UPS, RULES, SLOTS, GUN, HALF, LEN, WALL, pos } = G;
+  const { UNITS, ORDER, AGES, BDAY, PIG, PIG_PAY, TOWER, UPS, RULES, TROPHIES, STICKERS, KIDS, STREET, SLOTS, GUN, HALF, LEN, WALL, pos } = G;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const ME = '#ffce3a', THEM = '#ef5350', MED = '#b98600', THEMD = '#a12b2a', INK = '#1b2430';
   const cv = $('cv'), g = cv.getContext('2d'), sheet = $('sheet');
-  let w = null, sib = null, playing = false, paused = true, sel = -1, freeze = 0, shown = '';
+  let run = null, w = null, kid = null, playing = false, waiting = true, sel = -1, mode = 'toys', shown = '';
 
-  /* ---------- saving: every couple of seconds ---------- */
-  const KEY = 'house-rules-proto-3';
-  const save = () => { try { if (playing && w && (w.phase === 'play' || w.phase === 'pick')) localStorage.setItem(KEY, JSON.stringify(w.save())); } catch {} };
+  /* ---------- saving: the whole run, every couple of seconds ---------- */
+  const KEY = 'house-rules-proto-4';
+  const save = () => { try { if (run && (run.step === 'won' || run.step === 'lost')) localStorage.removeItem(KEY); else if (run) localStorage.setItem(KEY, JSON.stringify(run.save())); } catch {} };
   const wipe = () => { try { localStorage.removeItem(KEY); } catch {} };
-  const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.rules.every(r => RULES[r]) ? G.World.load(d) : null; } catch { return null; } };
+  const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.rules.every(r => RULES[r]) ? G.Run.load(d) : null; } catch { return null; } };
 
   /* ---------- view ---------- */
   let sc = 1, ox = 0, oy = 0, VW = 0, VH = 0, dpr = 1, rug = null;
@@ -63,18 +63,34 @@
   }
   function pigIcon(c, x, y, k) { c.save(); c.translate(x, y); c.scale(k, k); c.fillStyle = '#c96a86'; c.fillRect(-12, 6, 6, 10); c.fillRect(7, 6, 6, 10); c.fillStyle = '#f29bb2'; c.beginPath(); c.ellipse(0, -2, 20, 14, 0, 0, 7); c.fill(); c.beginPath(); c.arc(9, -14, 5, 0, 7); c.fill(); c.fillStyle = '#c96a86'; c.beginPath(); c.ellipse(18, 0, 5, 6, 0, 0, 7); c.fill(); c.fillStyle = INK; c.beginPath(); c.arc(9, -6, 2, 0, 7); c.fill(); c.fillRect(-9, -15, 11, 2.5); c.restore(); }
   function cakeIcon(c, x, y, k, n) { c.save(); c.translate(x, y); c.scale(k, k); c.fillStyle = '#c1905c'; c.beginPath(); c.roundRect(-19, -4, 38, 19, 4); c.fill(); c.fillStyle = '#fbfaf5'; c.beginPath(); c.roundRect(-19, -7, 38, 9, 4); c.fill(); for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 34 / n; c.fillStyle = '#7fb4e8'; c.fillRect(a - 1.2, -15, 2.4, 9); c.fillStyle = ME; c.beginPath(); c.arc(a, -17, 2.4, 0, 7); c.fill(); } c.restore(); }
+  const LOOK = { // skin, hair, shirt, hair style
+    milo: ['#f0c09a', '#5b3a22', '#4d9d5b', 'cap'], pia: ['#c98d62', '#231a18', '#e88a3c', 'buns'], nora: ['#f3cfae', '#c4502c', '#6b62b8', 'bob'], zoe: ['#8a5a3c', '#1f1715', '#e6b800', 'puff'], gus: ['#f3cfae', '#d9a441', '#3f7fbf', 'flat'], twins: ['#d9a57c', '#3a2a20', '#c65b8c', 'bob'], theo: ['#e3b48c', '#2c2320', '#cc3f36', 'spike'], otis: ['#6e4630', '#17110f', '#7fa3b8', 'flat'], sib: ['#f0c09a', '#5b3a22', '#1b2430', 'spike'] };
+  function face(c, id, x, y, k) {
+    const [skin, hair, shirt, cut] = LOOK[id]; c.save(); c.translate(x, y); c.scale(k, k);
+    c.fillStyle = shirt; c.beginPath(); c.roundRect(-24, 22, 48, 26, 12); c.fill(); c.fillStyle = skin; c.fillRect(-6, 16, 12, 10);
+    c.fillStyle = hair; if (cut === 'puff') { c.beginPath(); c.arc(0, -8, 28, 0, 7); c.fill(); } if (cut === 'bob') { c.beginPath(); c.roundRect(-24, -20, 48, 42, 18); c.fill(); } if (cut === 'buns') { c.beginPath(); c.arc(-19, -20, 9, 0, 7); c.arc(19, -20, 9, 0, 7); c.fill(); }
+    c.fillStyle = skin; c.beginPath(); c.arc(-20, 3, 5, 0, 7); c.arc(20, 3, 5, 0, 7); c.fill(); c.beginPath(); c.roundRect(-20, -20, 40, 42, 19); c.fill();
+    c.fillStyle = hair; c.beginPath(); if (cut === 'spike') { c.moveTo(-21, -4); for (const [p, q] of [[-24, -20], [-14, -17], [-12, -30], [-3, -20], [3, -32], [9, -20], [19, -28], [18, -15], [25, -14], [21, -4]]) c.lineTo(p, q); c.quadraticCurveTo(0, -14, -21, -4); } else { c.arc(0, -4, 21, Math.PI, 0); c.quadraticCurveTo(cut === 'flat' ? 0 : 6, cut === 'flat' ? -8 : -18, -21, -4); } c.fill();
+    if (cut === 'cap') { c.fillStyle = '#ef5350'; c.beginPath(); c.arc(0, -6, 21, Math.PI, 0); c.fill(); c.beginPath(); c.roundRect(-2, -9, 30, 6, 3); c.fill(); }
+    c.fillStyle = INK; c.beginPath(); c.arc(-8, 2, 2.8, 0, 7); c.arc(8, 2, 2.8, 0, 7); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.arc(0, 8, 6, .25, Math.PI - .25); c.stroke();
+    if (id === 'sib') { c.beginPath(); c.moveTo(-13, -5); c.lineTo(-4, -2); c.moveTo(13, -5); c.lineTo(4, -2); c.stroke(); }
+    c.restore();
+  }
+  function portrait(c, id, x, y, k) { if (id === 'twins') { face(c, id, x - 13 * k, y + 2 * k, k * .72); face(c, id, x + 15 * k, y + 4 * k, k * .72); } else face(c, id, x, y, k); }
+  function starIcon(c, x, y, k) { c.save(); c.translate(x, y); c.scale(k, k); c.rotate(-.15); c.fillStyle = '#fbfaf5'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 9 : 19; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.fillStyle = '#7fb4e8'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 6 : 14; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.restore(); }
   function forts() {
     for (const side of ['them', 'me']) {
       const me = side === 'me', x = me ? 304 : 56, y = me ? G.H - 13 : 13, hp = w[side].fort, col = hit[side] > 0 ? '#fff' : me ? '#c1905c' : '#c96a4f';
-      for (let i = 0; i < 3; i++) { const a = x - 44 + i * 30, on = hp > i * WALL; if (on) { g.fillStyle = col; g.beginPath(); g.roundRect(a, y - 11, 28, 22, 3); g.fill(); g.fillRect(a + 2, y + (me ? -16 : 9), 8, 7); g.fillRect(a + 18, y + (me ? -16 : 9), 8, 7); g.fillStyle = '#0003'; const h = 22 * (1 - Math.min(1, (hp - i * WALL) / WALL)); g.fillRect(a, y - 11, 28, h); }
-        else { g.fillStyle = me ? '#8d5f33' : '#8a4433'; for (const [p, q, z] of [[3, 3, 8], [12, 6, 6], [19, 2, 7]]) g.fillRect(a + p, y - 4 + q, z, z * .8); } }
+      const n = w[side].max / WALL, bw = 90 / n;
+      for (let i = 0; i < n; i++) { const a = x - 45 + i * bw, on = hp > i * WALL, q = bw - 2; if (on) { g.fillStyle = col; g.beginPath(); g.roundRect(a, y - 11, q, 22, 3); g.fill(); g.fillRect(a + 2, y + (me ? -16 : 9), q * .3, 7); g.fillRect(a + q * .62, y + (me ? -16 : 9), q * .3, 7); g.fillStyle = '#0003'; g.fillRect(a, y - 11, q, 22 * (1 - Math.min(1, (hp - i * WALL) / WALL))); }
+        else { g.fillStyle = me ? '#8d5f33' : '#8a4433'; for (const [p, r, z] of [[3, 3, 7], [11, 6, 5], [17, 2, 6]]) if (p < q - 4) g.fillRect(a + p, y - 4 + r, z, z * .8); } }
       const flag = w[side].age; g.fillStyle = '#fff'; g.font = "700 15px 'Patrick Hand',system-ui"; g.textAlign = 'center'; g.fillText('Age ' + AGES[flag], me ? 238 : 122, me ? G.H - 5 : 16);
     }
   }
   const queueX = (side, i) => side === 'me' ? 146 - i * 25 : 214 + i * 25, queueY = side => side === 'me' ? 428 : 46;
   function queues() {
     for (const side of ['them', 'me']) { const p = w[side], y = queueY(side);
-      for (let i = 0; i < G.QUEUE; i++) { const x = queueX(side, i), t = p.queue[i]; g.fillStyle = '#16304f'; g.beginPath(); g.arc(x, y, t ? 11.5 : 4, 0, 7); g.fill(); if (!t) continue; if (!i) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 12, -Math.PI / 2, -Math.PI / 2 + p.prog * Math.PI * 2); g.stroke(); } toy(g, t, side, x, y + 2, t === 'X' ? .36 : t === 'R' ? .55 : .78, { face: side === 'me' ? 0 : Math.PI, flat: true }); } }
+      for (let i = 0; i < 6; i++) { const x = queueX(side, i), t = p.queue[i]; g.fillStyle = '#16304f'; g.beginPath(); g.arc(x, y, t ? 11.5 : 4, 0, 7); g.fill(); if (!t) continue; if (!i) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 12, -Math.PI / 2, -Math.PI / 2 + p.prog * Math.PI * 2); g.stroke(); } toy(g, t, side, x, y + 2, t === 'X' ? .36 : t === 'R' ? .55 : .78, { face: side === 'me' ? 0 : Math.PI, flat: true }); } if (p.queue.length > 6) { g.fillStyle = '#fff'; g.font = '700 12px system-ui'; g.textAlign = 'center'; g.fillText('+' + (p.queue.length - 6), queueX(side, 5), y + 22); } }
   }
 
   /* ---------- one frame ---------- */
@@ -82,12 +98,13 @@
   const DT = 1 / 30;
   function frame(now) {
     requestAnimationFrame(frame); const ms = Math.min(100, now - last); last = now; clock += ms; if (!w) return;
-    let d = ms / 1000; if (freeze > 0) { if ((freeze -= ms) <= 0) $('banner').className = ''; d = 0; } else if (stop > 0) { stop -= ms; d = 0; } else if (slow > 0) { slow -= ms; d *= .35; }
-    if (playing && !paused && w.phase === 'play') { acc += d; while (acc >= DT && w.phase === 'play' && freeze <= 0) { acc -= DT; w.tick(DT); if (w.phase === 'play') sib.think(DT); drain(); } if (w.phase === 'won' || w.phase === 'lost') ended(); }
+    let d = ms / 1000; if (stop > 0) { stop -= ms; d = 0; } else if (slow > 0) { slow -= ms; d *= .35; }
+    if (playing && !held() && w.phase === 'play') { acc += d; while (acc >= DT && w.phase === 'play') { acc -= DT; w.tick(DT); if (w.phase === 'play') kid.think(DT); drain(); } if (w.phase !== 'play' && w.phase !== 'pick') ended(); }
     if ((since += ms) > 2000) { since = 0; save(); }
     if ((blink -= ms) <= 0) { blink = 120; live(); }
-    shake *= Math.pow(.986, ms); hit.me -= ms; hit.them -= ms; draw(Math.min(1, acc / DT), paused || freeze > 0 || stop > 0 ? 0 : ms, ms);
+    shake *= Math.pow(.986, ms); hit.me -= ms; hit.them -= ms; draw(Math.min(1, acc / DT), held() || stop > 0 ? 0 : ms, ms);
   }
+  const held = () => waiting || sel >= 0 || mode.length === 1; // the game waits while you read a choice
   function draw(a, ms, real = 0) {
     if (!rug || !w) return; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     const q0 = () => calm || shake < .3 ? 0 : (Math.random() - .5) * shake * dpr, jx = q0(), jy = q0();
@@ -103,8 +120,10 @@
       const dir = u.side === 'me' ? -1 : 1, face = u.type === 'P' && u.aim !== undefined ? u.aim : Math.atan2(q.dx * dir, -q.dy * dir), jab = Math.sin(u.lunge * Math.PI) * (UNITS[u.type].dart ? -3 : 7), fly = u.toss ? Math.sin(Math.min(1, (u.air || 0) / .5) * Math.PI) : 0;
       const x = q.x + (u.ax || q.dx * dir) * jab, y = q.y + (u.ay || q.dy * dir) * jab, big = u.type === 'X' ? 1 : u.size, r = UNITS[u.type].r;
       if (u.wild > 0) { g.strokeStyle = '#ffffffcc'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 3, r * big + 4 + Math.sin(clock / 40) * 1.5, 0, 7); g.stroke(); }
-      const hot = w.on('fuse') && u.age > 31 && Math.sin(clock / 45) > 0;
+      const hot = u.age > 31 && w.on(u.side, 'fuse') && Math.sin(clock / 45) > 0;
       toy(g, u.type, u.side, x, y, big * (.4 + .6 * u.born) * (u.type === 'R' ? .92 : 1), { flash: u.flash > 0 || hot, up: Math.abs(Math.sin(u.hop)) * (u.type === 'B' ? .5 : 3.5) * u.hopv + fly * 34, tilt: u.type === 'B' ? 0 : Math.sin(u.hop) * .13 * u.hopv + fly * 4, face, sx: 1 + u.squash * .4, sy: 1 - u.squash * .4 });
+      if (u.slow > 0) { g.fillStyle = '#7fb4e8cc'; g.beginPath(); g.ellipse(x, y + r * .8, r * 1.1, r * .45, 0, 0, 7); g.fill(); }
+      if (u.shield) { const m = Math.atan2(q.dy * dir, q.dx * dir); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 3, r + 5, m - .8, m + .8); g.stroke(); } else if (w[u.side].stick[u.type]) { g.fillStyle = '#7fb4e8'; g.strokeStyle = '#fff'; g.lineWidth = 1.3; g.beginPath(); g.arc(x + r * .5, y + r * .2, 2.8, 0, 7); g.fill(); g.stroke(); }
       if (u.hp < u.max) { const W = r * 1.9 * big, yy = y - r * (u.type === 'R' ? 2.1 : 2) * big - 3; g.fillStyle = '#0b1a2dcc'; g.fillRect(x - W / 2, yy, W, 3.5); g.fillStyle = '#fff'; g.fillRect(x - W / 2, yy, W * Math.max(0, u.hp / u.max), 3.5); }
     }
     w.flung.forEach(o => { const q = pos(o.s, o.l); g.save(); g.translate(q.x, q.y - 6); g.rotate(clock / 45); toy(g, o.type, o.side, 0, 0, o.size); g.restore(); });
@@ -118,14 +137,14 @@
       else if (o.k === 'coin') { const e = t * t, x = o.x + (o.tx - o.x) * e, y = o.y + (o.ty - o.y) * e - Math.sin(t * Math.PI) * 30; g.fillStyle = ME; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); g.strokeStyle = MED; g.lineWidth = 2; g.stroke(); }
       else if (o.k === 'text') { g.globalAlpha = 1 - t * t; g.fillStyle = '#fff'; g.font = "700 17px 'Patrick Hand',system-ui"; g.textAlign = 'center'; g.fillText(o.s, o.x, o.y - t * 18); }
       g.globalAlpha = 1; }
-    if (playing && paused) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.strokeStyle = ME; g.lineWidth = 5; g.setLineDash([16, 10]); g.strokeRect(3, 3, VW - 6, VH - 6); g.setLineDash([]); }
+    if (playing && held() && w.t > 0) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#10243c66'; g.fillRect(0, 0, VW, VH); }
   }
 
   /* ---------- turning sim events into things you can see ---------- */
   const at = u => pos(u.s, u.l), shade = s => s === 'me' ? ME : THEM;
   const bits = (x, y, col, n) => { if (!calm && fx.length < 380) for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = .03 + Math.random() * .13; fx.push({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - .07, t: 0, d: 320 + Math.random() * 240, col, z: 2 + Math.random() * 4 }); } };
   const text = (s, q) => fx.push({ k: 'text', s, x: q.x, y: q.y - 20, t: 0, d: 650 });
-  let chainNext = 8, since0 = 0;
+  let chainNext = 8;
   function drain() {
     for (const e of w.events) {
       if (e.k === 'swing') { const p = at(e.u), q = at(e.o), d = Math.hypot(q.x - p.x, q.y - p.y) || 1; e.u.ax = (q.x - p.x) / d; e.u.ay = (q.y - p.y) / d; }
@@ -137,36 +156,38 @@
       else if (e.k === 'boom') { const q = pos(e.s, e.l); fx.push({ k: 'ring', x: q.x, y: q.y, r: e.r + 4, t: 0, d: 260 }); shake = Math.max(shake, 3); }
       else if (e.k === 'hit') { e.u.flash = 70; e.u.squash = e.plink ? .2 : .7; }
       else if (e.k === 'bowl') e.u.squash = 1;
+      else if (e.k === 'block') { e.u.squash = .5; const q = at(e.u); fx.push({ k: 'ring', x: q.x, y: q.y - 3, r: 18, t: 0, d: 200 }); }
+      else if (e.k === 'heal') { const q = at(e.u); if (fx.length < 200) fx.push({ k: 'bit', x: q.x, y: q.y - 8, vx: 0, vy: -.05, t: 0, d: 420, col: '#ffe9a8', z: 5 }); }
+      else if (e.k === 'roar') { const q = at(e.u); fx.push({ k: 'ring', x: q.x, y: q.y, r: 78, t: 0, d: 360, col: shade(e.u.side) }); shake = Math.max(shake, 4); text('Roar!', q); }
+      else if (e.k === 'mend') { fx.push({ k: 'text', s: 'Mended!', x: e.side === 'me' ? 304 : 56, y: e.side === 'me' ? G.H - 26 : 44, t: 0, d: 800 }); }
+      else if (e.k === 'sticker') { w.units.forEach(u => { if (u.side === e.side && u.type === e.type) { u.squash = -.9; u.flash = 120; } }); }
       else if (e.k === 'fix') text('Fixed!', at(e.u));
       else if (e.k === 'grow') { e.u.squash = -.9; text('Bigger!', at(e.u)); }
       else if (e.k === 'break') { const q = at(e.u), t = e.u.type, big = t === 'X' ? 34 : t === 'R' || t === 'B' ? 13 : 6; bits(q.x, q.y, shade(e.u.side), big); shake = Math.max(shake, big > 6 ? 4 : 1.4); if (t === 'X') stop = 150; if (e.chain < 8) chainNext = 8; if (e.chain >= chainNext) { shout('Chain ' + e.chain + '!'); chainNext = e.chain * 2; slow = 260; } }
       else if (e.k === 'coin') { const q = pos(e.s, e.l); if (fx.length < 300) for (let i = 0; i < Math.min(4, e.n); i++) coin(q.x, q.y, i * 50); }
-      else if (e.k === 'ram') { hit[e.side] = 90; shake = Math.max(shake, e.side === 'me' ? 5 : 3); bits(e.side === 'me' ? 304 : 56, e.side === 'me' ? G.H - 16 : 16, '#c1905c', 5); }
-      else if (e.k === 'tantrum') { const mine = e.side === 'me'; shake = 14; stop = 120; fx.push({ k: 'ring', x: mine ? 304 : 56, y: mine ? G.H : 0, r: 330, t: 0, d: 500, col: shade(e.side) }); bits(mine ? 304 : 56, mine ? G.H - 16 : 16, '#c1905c', 30); shout(mine ? 'Wall down!' : 'Wall smashed!'); say(mine ? 'You threw a tantrum. They went flying, and you got ' + G.PITY + ' coins.' : 'They threw a tantrum! ' + e.left + (e.left === 1 ? ' wall' : ' walls') + ' to go.', 6); }
+      else if (e.k === 'ram') { hit[e.side] = 90; shake = Math.max(shake, e.side === 'me' ? 5 : 3); bits(e.side === 'me' ? 304 : 56, e.side === 'me' ? G.H - 16 : 16, '#c1905c', 5); if (e.u.type === 'X') stop = 60; }
+      else if (e.k === 'tantrum') { const mine = e.side === 'me'; shake = 14; stop = 120; fx.push({ k: 'ring', x: mine ? 304 : 56, y: mine ? G.H : 0, r: 330, t: 0, d: 500, col: shade(e.side) }); bits(mine ? 304 : 56, mine ? G.H - 16 : 16, '#c1905c', 30); shout(mine ? 'Wall down!' : 'Wall smashed!'); say(mine ? 'You threw a tantrum. They went flying, and you got ' + G.PITY + ' coins.' : KIDS[w.kid].name + ' threw a tantrum! ' + e.left + (e.left === 1 ? ' wall' : ' walls') + ' to go.', 6); }
       else if (e.k === 'built') { const [x, y] = SLOTS[e.side][e.i]; faces['p' + e.side + e.i] = 1; fx.push({ k: 'ring', x, y, r: 36, t: 0, d: 260 }); bits(x, y, '#c1905c', 8); }
       else if (e.k === 'spawn') e.u.born = 0;
-      else if (e.k === 'rule') light(e.r);
-      else if (e.k === 'sugar') banner('Sugar rush!', 'More pocket money, and forts take double damage. Bedtime is at ' + G.BEDTIME / 60 + ':00.', 2600);
-      else if (e.k === 'overtime') banner('It’s bedtime, but it’s a tie!', '<b>Next wall wins</b>Towers are asleep and there’s no more pocket money. Send everything you’ve got.', 3500);
-      else if (e.k === 'newrule') { notes(); if (e.side === 'them') banner('Your sibling turned ' + AGES[w.them.age] + '!', '<b>' + RULES[e.r].name + '</b>' + RULES[e.r].text, 5200); }
+      else if (e.k === 'rule') light(e.side, e.r);
+      else if (e.k === 'birthday' && e.side === 'them') { const k = ORDER.find(k => UNITS[k].age === e.age); say(KIDS[w.kid].name + ' turned ' + AGES[e.age] + ' and can send ' + UNITS[k].name + 's now.', 6); }
+      else if (e.k === 'sugar') { shout('Sugar rush!'); say('Everyone earns more, and forts take double damage. ' + (w.last ? '' : 'Bedtime is 5:30.'), 7); }
+      else if (e.k === 'awake') { shout('Past bedtime!'); say('Towers are asleep. Finish this!', 8); }
     }
     w.events.length = 0;
   }
   const coin = (x, y, wait) => fx.push({ k: 'coin', x, y, tx: 20 - ox / sc, ty: G.H + 24, t: -wait, d: 480 });
-  function banner(h, t, ms) { const b = $('banner'); b.innerHTML = h + '<br>' + t; b.className = 'up'; freeze = ms; since0 = clock; }
-  // any tap clears the card, once it has been up long enough not to be swatted away by accident
-  document.addEventListener('pointerdown', () => { if (freeze > 0 && clock - since0 > 600) { freeze = 0; $('banner').className = ''; } }, true);
-  function light(r) { const b = $('notes').querySelector(`[data-r="${r}"]`); if (!b) return; b.classList.add('lit'); clearTimeout(b.off); b.off = setTimeout(() => b.classList.remove('lit'), 160); }
+  function light(side, r) { const b = side === 'me' && $('mine').querySelector(`[data-r="${r}"]`); if (!b) return; b.classList.add('lit'); clearTimeout(b.off); b.off = setTimeout(() => b.classList.remove('lit'), 160); }
   function shout(t) { const c = $('shout'); c.textContent = t; c.animate([{ opacity: 0, transform: 'scale(.6) rotate(-4deg)' }, { opacity: 1, transform: 'scale(1.1) rotate(-4deg)', offset: .15 }, { opacity: 1, transform: 'scale(1) rotate(-4deg)', offset: .7 }, { opacity: 0, transform: 'scale(1) rotate(-4deg)' }], 1000); }
 
   /* ---------- touch ---------- */
-  const ok = () => playing && w && w.phase === 'play' && freeze <= 0;
+  const ok = () => playing && w && w.phase === 'play';
   cv.addEventListener('pointerup', e => {
-    if (!ok()) return; const b = cv.getBoundingClientRect(), x = (e.clientX - b.left - ox) / sc, y = (e.clientY - b.top - oy) / sc;
-    const s = SLOTS.me.findIndex(p => Math.hypot(p[0] - x, p[1] - y) < 30); if (s >= 0) { sel = sel === s ? -1 : s; return panel(); }
+    if (!ok()) return; wake(); const b = cv.getBoundingClientRect(), x = (e.clientX - b.left - ox) / sc, y = (e.clientY - b.top - oy) / sc;
+    const s = SLOTS.me.findIndex(p => Math.hypot(p[0] - x, p[1] - y) < 30); if (s >= 0) { sel = sel === s ? -1 : s; mode = 'toys'; return panel(); }
     const i = w.me.queue.findIndex((_, i) => Math.hypot(queueX('me', i) - x, queueY('me') - y) < 15); if (i >= 0) { const n = UNITS[w.me.queue[i]].name; w.unsend('me', i); return say(n + ' sent back to the toy box. Coins returned.', 3); }
     const them = [...SLOTS.them.map((p, i) => [p, w.them.slots[i]])].find(([p, s]) => s.on && Math.hypot(p[0] - x, p[1] - y) < 28); if (them) return say('Their ' + (them[1].up ? UPS[them[1].up].name + '. ' + UPS[them[1].up].text : 'Dart tower.'), 4);
-    if (sel >= 0) { sel = -1; panel(); }
+    if (sel >= 0 || mode !== 'toys') { sel = -1; mode = 'toys'; panel(); }
   });
   document.addEventListener('gesturestart', e => e.preventDefault());
   // Buttons act on finger-up: a click can be dropped if the phone hitches mid-tap. Click stays for keyboards.
@@ -174,61 +195,74 @@
 
   /* ---------- panel ---------- */
   let hintT = 0; const say = (t, sec = 4) => { $('info').textContent = t; hintT = clock + sec * 1000; };
-  const icon = (el, f) => { const c = el.querySelector('canvas'); c.width = 132; c.height = 108; const x = c.getContext('2d'); x.scale(3, 3); f(x); };
+  const icon = (el, f, W = 132, H = 108) => { const c = el.querySelector('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.scale(3, 3); f(x); };
   const no = (b, c) => { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); say('Not enough coins yet. That costs ' + c + '.', 2); };
+  const toyIcon = k => x => toy(x, k, 'me', 22, k === 'X' ? 24 : 22, k === 'X' ? .72 : k === 'R' ? 1 : 1.35);
+  const wake = () => { if (waiting && w.t > 0) waiting = false; }; // coming back from a pause: any tap will do
+  const called = k => k === 'twins' ? 'the twins' : k === 'sib' ? 'your big sibling' : KIDS[k].name, whose = k => KIDS[k].name + (k === 'twins' ? '’' : '’s');
+  const button = (html, cls, cost, f) => { const b = document.createElement('button'); b.className = 'buy ' + cls; if (cost) b.dataset.c = cost; b.innerHTML = html; press(b, () => { if (ok()) { wake(); f(b); } }); return b; };
+  const bought = () => { waiting = false; sel = -1; mode = 'toys'; drain(); panel(); save(); };
   function panel() {
-    const U = $('units'), B = $('buys'); U.replaceChildren(); B.replaceChildren(); const p = w.me;
-    if (sel >= 0) {
-      const s = p.slots[sel], list = !s.on ? [[TOWER, '', () => w.tower('me', sel)]] : s.up ? [] : Object.entries(UPS).map(([k, u]) => [u, k, () => w.tower('me', sel, k)]);
-      U.style.gridTemplateColumns = `repeat(${list.length + 1},minmax(0,1fr))`;
-      for (const [d, k, f] of list) { const b = document.createElement('button'); b.className = 'buy opt'; b.dataset.c = d.cost; b.innerHTML = `<b>${d.name}</b><em>${d.cost}</em><span>${d.text}</span>`; press(b, () => { if (!ok()) return; if (f()) { sel = -1; drain(); panel(); save(); } else no(b, d.cost); }); U.append(b); }
-      const b = document.createElement('button'); b.className = 'buy opt'; b.innerHTML = '<b>Back</b><span>' + (s.up ? UPS[s.up].name + ' is fully upgraded.' : 'Return to your toys.') + '</span>'; press(b, () => { sel = -1; panel(); }); U.append(b); if (s.on && !s.up) say('Pick one upgrade. You can’t switch later.', 5);
-    } else {
-      U.style.gridTemplateColumns = 'repeat(5,minmax(0,1fr))';
-      for (const k of ORDER) { const d = UNITS[k], lock = d.age > p.age, b = document.createElement('button'); b.className = 'buy' + (lock ? ' lock' : ''); if (!lock) b.dataset.c = d.cost; b.innerHTML = `<canvas></canvas><b>${d.name}</b><em>${lock ? 'Age ' + AGES[d.age] : d.cost}</em>`; icon(b, x => toy(x, k, 'me', 22, k === 'X' ? 24 : 22, k === 'X' ? .72 : k === 'R' ? 1 : 1.35)); U.append(b);
-        press(b, () => { if (!ok()) return; if (lock) return say(d.name + ': ' + d.text + ' Turn ' + AGES[d.age] + ' to unlock it.'); if (p.queue.length >= G.QUEUE) return say('Your line is full. Six at a time.', 2); if (w.send('me', k)) say(d.name + '. ' + d.text, 3); else no(b, d.cost); }); }
-    }
-    const add = (name, sub, cost, draw, f) => { const b = document.createElement('button'); b.className = 'buy' + (cost ? '' : ' lock'); if (cost) b.dataset.c = cost; b.innerHTML = `<canvas style="width:34px;height:28px;margin:0;flex:none"></canvas><b>${name}<span>${sub}</span></b>${cost ? `<em>${cost}</em>` : ''}`; icon(b, draw); press(b, () => { if (!ok() || !cost) return; if (f()) { drain(); panel(); save(); } else no(b, cost); }); B.append(b); };
-    add('Piggy bank', p.pig < PIG.length ? 'Earn faster' : 'Totally full', PIG[p.pig], x => pigIcon(x, 21, 20, .95), () => { const r = w.pig('me'); if (r) say('Piggy bank fed. You earn faster now.', 3); return r; });
-    add(p.age < BDAY.length ? 'Turn ' + AGES[p.age + 1] : 'All grown up', p.age < BDAY.length ? 'Toy + rule' : 'No birthdays left', BDAY[p.age], x => cakeIcon(x, 22, 21, .95, Math.min(6, p.age + 3)), () => { const r = w.birthday('me'); if (r) offers(); return r; });
+    const U = $('units'), B = $('buys'), p = w.me; U.replaceChildren(); B.replaceChildren();
+    const options = (list, back) => { U.style.gridTemplateColumns = `repeat(${list.length},minmax(0,1fr)) 64px`; for (const [d, cost, f] of list) U.append(button(`<b>${d.name}</b><em>${cost}</em><span>${d.text}</span>`, 'opt', cost, b => f() ? bought() : no(b, cost))); U.append(button('<b>Back</b>', '', 0, () => { sel = -1; mode = 'toys'; panel(); })); say(back, 9); };
+    if (sel >= 0) { const s = p.slots[sel]; options(!s.on ? [[TOWER, TOWER.cost, () => w.tower('me', sel)]] : s.up ? [] : Object.entries(UPS).map(([k, u]) => [u, u.cost, () => w.tower('me', sel, k)]), s.up ? UPS[s.up].name + '. This tower is finished.' : s.on ? 'One or the other. You can’t switch later.' : 'The game waits while you choose.'); }
+    else if (mode.length === 1) { const c = w.stickerCost(mode), q = STICKERS[mode]; options([[q.a, c, () => w.sticker('me', mode, 'a')], [q.b, c, () => w.sticker('me', mode, 'b')]], 'One sticker per toy, for this match. The game waits.'); }
+    else { U.style.gridTemplateColumns = 'repeat(5,minmax(0,1fr))';
+      for (const k of ORDER) { const d = UNITS[k], lock = d.age > p.age, st = p.stick[k], own = st && [STICKERS[k].a, STICKERS[k].b].find(x => x.id === st);
+        if (mode === 'stickers') { const c = w.stickerCost(k), b = button(`<canvas></canvas><b>${own ? own.name : d.name}</b><em>${lock ? 'Age ' + AGES[d.age] : own ? 'On' : c}</em>`, lock || own ? 'lock' : '', lock || own ? 0 : c, () => { if (lock) return say('Turn ' + AGES[d.age] + ' to get this toy first.', 3); if (own) return say(own.text, 4); mode = k; panel(); }); icon(b, toyIcon(k)); U.append(b); continue; }
+        const b = button(`<canvas></canvas><b>${d.name}</b><em>${lock ? 'Age ' + AGES[d.age] : d.cost}</em>`, lock ? 'lock' : '', lock ? 0 : d.cost, b => { if (lock) return say(d.name + ': ' + d.text + ' Turn ' + AGES[d.age] + ' to unlock it.'); if (p.queue.length >= w.room('me')) return say('Your line is full.', 2); if (w.send('me', k)) { waiting = false; say(d.name + '. ' + (own ? own.text : d.text), 3); } else no(b, d.cost); });
+        icon(b, x => { toyIcon(k)(x); if (own) starIcon(x, 37, 9, .42); }); U.append(b); } }
+    const add = (name, cost, art, on, f) => { const b = button(`<canvas></canvas><b>${name}</b>${cost ? `<em>${cost}</em>` : '<span></span>'}`, (cost === 0 ? 'lock ' : '') + (on ? 'on' : ''), typeof cost === 'number' ? cost : 0, f); icon(b, art, 132, 108); B.append(b); };
+    add(p.pig < PIG.length ? 'Piggy bank' : 'Piggy full', PIG[p.pig] || 0, x => pigIcon(x, 21, 20, .95), false, b => { const c = PIG[p.pig]; if (!c) return; if (w.pig('me')) { bought(); say('Piggy bank fed. You earn faster for the rest of this match.', 4); } else no(b, c); });
+    const free = ORDER.filter(k => UNITS[k].age <= p.age && !p.stick[k]); add('Stickers', free.length ? Math.min(...free.map(k => w.stickerCost(k))) + '+' : 0, x => starIcon(x, 22, 18, .95), mode === 'stickers' || mode.length === 1, () => { sel = -1; mode = mode === 'toys' ? 'stickers' : 'toys'; panel(); say(mode === 'toys' ? '' : 'Which toy gets a sticker?', 6); });
+    const c = w.bdayCost('me'); add(c ? 'Turn ' + AGES[p.age + 1] : 'Grown up', c, x => cakeIcon(x, 22, 21, .95, Math.min(6, p.age + 3)), false, b => { if (!c) return; if (w.birthday('me')) { bought(); birthday(); } else no(b, c); });
     live();
   }
   function live() { // things that change by themselves
     if (!w) return; const c = String(Math.floor(w.me.coins)); if (c !== shown) { shown = c; $('coins').textContent = c; } document.querySelectorAll('.buy[data-c]').forEach(b => b.classList.toggle('poor', +b.dataset.c > w.me.coins));
     $('time').textContent = Math.floor(w.t / 60) + ':' + String(Math.floor(w.t % 60)).padStart(2, '0');
-    for (const [id, s] of [['meb', 'me'], ['themb', 'them']]) { const hp = w[s].fort, v = [0, 1, 2].map(i => Math.max(0, Math.min(1, (hp - i * WALL) / WALL)) * 100 + '%').join(); const el = $(id); if (el.v !== v) { el.v = v; el.innerHTML = v.split(',').map(x => `<i style="--w:${x}"></i>`).join(''); el.setAttribute('aria-label', hp + ' of ' + G.FORT); } }
-    if (clock > hintT) { const n = w.me.queue.length; $('info').textContent = paused ? 'Frozen. Line up your toys, then tap Time in.' : n ? '' : w.me.coins > 25 ? 'Coins to spend!' : ''; }
+    for (const [id, s] of [['meb', 'me'], ['themb', 'them']]) { const hp = w[s].fort, v = Array.from({ length: w[s].max / WALL }, (_, i) => Math.max(0, Math.min(1, (hp - i * WALL) / WALL)) * 100 + '%').join(), el = $(id); if (el.v !== v) { el.v = v; el.innerHTML = v.split(',').map(x => `<i style="--w:${x}"></i>`).join(''); el.setAttribute('aria-label', hp + ' of ' + w[s].max); } }
+    if (clock > hintT) $('info').textContent = waiting ? w.t > 0 ? 'Paused. Tap anywhere to carry on.' : 'Tap toys to line them up. The clock starts when you do.' : w.me.coins > 60 ? 'You’re rich! Spend it or save for something big.' : '';
   }
-  function notes() { $('notes').innerHTML = Array.from({ length: 6 }, (_, i) => { const r = w && w.rules[i]; return r ? `<button class="${w.by[r]}" data-r="${r}">${RULES[r].name}</button>` : '<span></span>'; }).join(''); }
-  $('notes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) say(RULES[b.dataset.r].text, 6); });
-  function setPause(v) { paused = v; $('pause').textContent = v ? 'Time in!' : 'Time out'; $('pause').className = v ? 'on' : ''; hintT = 0; save(); live(); }
-  press($('pause'), () => { if (ok()) setPause(!paused); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPause(true); });
+  function notes() { $('mine').innerHTML = w.me.rules.map(r => `<button class="note ${w.today.includes(r) ? '' : 'own'}" data-r="${r}">${RULES[r].name}</button>`).join(''); const k = KIDS[w.kid]; $('who').textContent = w.kid === 'sib' ? 'Sibling' : k.name; $('mine').scrollLeft = 9999; }
+  $('mine').addEventListener('click', e => { const b = e.target.closest('button'); if (b) say(RULES[b.dataset.r].text, 6); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (playing) waiting = true; save(); } });
 
-  /* ---------- the match ---------- */
-  const card = (h, t, a, plain) => `<button class="pick${plain ? ' plain' : ''}" ${a}><b>${h}</b><span>${t}</span></button>`;
-  function offers() {
-    const age = w.me.age, k = ORDER.find(k => UNITS[k].age === age); sel = -1; notes();
-    sheet.innerHTML = `<div class="head"><h2>You’re ${AGES[age]}! Pick a rule</h2><button id="peek">See the board</button></div><p>New toy: <b>${UNITS[k].name}</b>. ${UNITS[k].text} The rule counts for both sides.</p>` + w.offers.three.map(r => card(RULES[r].name, RULES[r].text, `data-r="${r}"`)).join(''); sheet.className = 'up'; sheet.scrollTop = 0;
+  /* ---------- screens ---------- */
+  const card = (h, t, a, cls = '', tag = '') => `<button class="pick ${cls}" ${a}>${tag}<b>${h}</b><span>${t}</span></button>`;
+  const picks = f => sheet.querySelectorAll('.pick').forEach(b => b.onclick = () => f(b.dataset.v));
+  function full(html) { sheet.innerHTML = html; sheet.className = 'up full'; sheet.scrollTop = 0; }
+  const street = () => '<div id="road">' + STREET.map((_, i) => `<i class="${i < run.house ? 'done' : i === run.house ? 'now' : ''}"></i>`).join('') + '</div>';
+  const bag = () => `<p id="bag"><b>Your rules:</b> ${run.rules.map(r => RULES[r].name).join(', ')}.` + (run.trophies.length ? `<br><b>Trophies:</b> ${run.trophies.map(t => TROPHIES[t].name).join(', ')}.` : '') + `<br><b>Fort:</b> ${run.walls} of ${run.maxWalls} walls.</p>`;
+  function birthday() {
+    const k = ORDER.find(k => UNITS[k].age === w.me.age); notes();
+    sheet.innerHTML = `<div class="head"><h2>You’re ${AGES[w.me.age]}! Pick a rule</h2><button id="peek">See the board</button></div><p>New toy: <b>${UNITS[k].name}</b>. ${UNITS[k].text} The rule lasts for this match.</p>` + w.offers.map(r => card(RULES[r].name, RULES[r].text, `data-v="${r}"`)).join(''); sheet.className = 'up'; sheet.scrollTop = 0;
     $('peek').onclick = () => { $('peek').textContent = sheet.classList.toggle('peek') ? 'Back to rules' : 'See the board'; };
-    sheet.querySelectorAll('.pick').forEach(b => b.onclick = () => { if (!w.offers) return; w.choose(b.dataset.r); sheet.className = ''; drain(); panel(); save(); });
+    picks(r => { if (!w.offers) return; w.choose(r); sheet.className = ''; notes(); panel(); save(); });
   }
-  function full(html) { sheet.innerHTML = html; sheet.className = 'up full'; }
-  const LEVELS = [['Little sibling', 'Slower to react, less pocket money.', .6], ['Same age', 'A fair fight.', 1], ['Big sibling', 'Quick, sharp, and gets more pocket money.', 1.2]];
-  function begin(world) { w = world; sib = new G.Sibling(w); playing = true; sel = -1; fx = []; freeze = 0; acc = 0; faces = {}; shown = ''; chainNext = 8; sheet.className = ''; $('banner').className = ''; w.events.length = 0; notes(); panel(); setPause(true); if (w.t < 1) say('Your sibling is ' + G.STYLES[w.style].name + ' today. Tap toys to line them up.', 9); if (w.phase === 'pick') offers(); }
-  const fresh = i => { const st = Object.keys(G.STYLES); begin(new G.World(Date.now() >>> 0, { level: i, boost: LEVELS[i][2], style: st[Math.floor(Math.random() * st.length)] })); };
-  const levels = () => LEVELS.map((l, i) => card(l[0], l[1], `data-l="${i}"`)).join('');
-  const wire = () => sheet.querySelectorAll('[data-l]').forEach(b => b.onclick = () => fresh(+b.dataset.l));
+  function show(note = '') { // whatever step the run is on
+    playing = false; save();
+    if (run.step === 'first') { full(`<h1>Your house, your rules</h1><p>Every run starts with one rule. It’s yours all the way up the street.</p>` + run.choices.map(r => card(RULES[r].name, RULES[r].text, `data-v="${r}"`)).join('')); picks(r => { run.first(r); show(); }); }
+    else if (run.step === 'street') { const last = run.house === STREET.length - 1; full(street() + `<h2>${last ? 'Home at last. One more fight.' : run.house ? 'Who’s next?' : 'Who do you play first?'}</h2><p>${note || (last ? 'Your big sibling has been waiting.' : 'House rules are only for you. Beat a kid and you can take their idea.')}</p>` + run.choices.map(k => { const d = KIDS[k]; return `<button class="pick kid" data-v="${k}"><canvas data-k="${k}"></canvas><b>${d.name}</b><span>${d.text}</span>${last ? '' : `<u>${run.rules.includes(d.rule) ? 'You already have their best idea. Win to get a surprise one.' : `Win to take <b style="font-size:18px;display:inline">${RULES[d.rule].name}</b><br>${RULES[d.rule].text}`}</u>`}</button>`; }).join('') + bag());
+      sheet.querySelectorAll('canvas').forEach(c => { c.width = c.height = 222; const x = c.getContext('2d'); x.scale(3, 3); x.fillStyle = '#e9d3b3'; x.beginPath(); x.roundRect(0, 0, 74, 74, 8); x.fill(); x.clip(); portrait(x, c.dataset.k, 37, 36, .95); }); picks(k => { run.fight(k); match(); }); }
+    else if (run.step === 'official') { const k = KIDS[run.world.kid]; full(street() + `<h2>You beat ${called(run.world.kid)}!</h2><p>Make one rule official. You’ll have it for the rest of the run, and the others are gone.</p>` + run.choices.map(r => card(RULES[r].name, RULES[r].text, `data-v="${r}"`, '', !run.world.today.includes(r) ? `<i class="tag" style="font-style:normal">${whose(run.world.kid)} idea</i>` : '<i class="tag you" style="font-style:normal">From today</i>')).join('') + bag()); picks(r => { run.official(r); show(); }); }
+    else if (run.step === 'spoils') { full(street() + `<h2>Take one thing home</h2><p>Damage stays with you up the street. ${run.walls < run.maxWalls ? 'Prize, or repairs?' : 'Your fort is in perfect shape.'}</p>` + run.choices.map(t => t === 'fix' ? card('Fix the fort', 'Put back up to 2 walls. You have ' + run.walls + ' of ' + run.maxWalls + '.', 'data-v="fix"', 'plain') : card(TROPHIES[t].name, TROPHIES[t].text, `data-v="${t}"`)).join('') + bag()); picks(t => { run.take(t); show(); }); }
+    else { const won = run.step === 'won', m = Math.floor(run.time / 60); wipe(); full(street() + `<h1>${won ? 'King of the street!' : 'Fort’s gone'}</h1><p>${won ? 'You beat everyone, even your big sibling.' : KIDS[run.world.kid].name + ' got you at house ' + (run.house + 1) + ' of 6.'}</p><p>Playing time: ${m} min. Longest chain: ${run.chain}.</p>` + bag() + card('Play again', 'New rule, new street.', 'data-v="new"')); picks(() => fresh()); }
+  }
+  const fresh = () => { run = new G.Run(Date.now() & 0x7fffffff); show(); };
+  function match() {
+    w = run.world; kid = new G.Kid(w); playing = true; waiting = true; sel = -1; mode = 'toys'; fx = []; acc = 0; faces = {}; shown = ''; chainNext = 8; stop = slow = 0; $('meb').v = $('themb').v = ''; sheet.className = ''; w.events.length = 0; notes(); panel(); hintT = 0; live(); save(); if (w.phase === 'pick') birthday(); 
+  }
   function title() {
-    const old = load(); playing = false; full(`<h1>House Rules</h1><p>Two forts, one road. Smash all three of your sibling’s walls before they smash yours.</p><p>Every birthday brings a new toy and a new rule. Rules count for both sides.</p>` + (old ? card('Keep playing', 'You’re ' + Math.floor(old.t / 60) + ':' + String(Math.floor(old.t % 60)).padStart(2, '0') + ' in.', 'id="old"') : '') + levels()); wire(); if (old) $('old').onclick = () => begin(load());
+    playing = false; save(); const old = load();
+    full(`<h1>House Rules</h1><p>Six kids live on your street, and every one of them thinks their toys are better. Beat them all, and bend the rules as you go.</p>` + (old ? card('Keep playing', 'House ' + (old.house + 1) + ' of 6, ' + old.rules.length + (old.rules.length === 1 ? ' rule' : ' rules') + '.', 'data-v="old"') : '') + card('New run', 'About 20 minutes. It saves as you go.', 'data-v="new"', old ? 'plain' : '')); picks(v => { if (v === 'old') { run = old; run.step === 'match' ? match() : show(); } else fresh(); });
   }
-  $('menu').onclick = () => { if (playing) save(); title(); };
+  $('menu').onclick = title;
   function ended() {
-    const won = w.phase === 'won'; playing = false; wipe(); shake = 16; shout(w.late ? 'Bedtime!' : won ? 'You did it!' : 'Oh no!'); const o = w;
-    setTimeout(() => { if (w !== o || playing) return; const s = w.me.spent, t = w.them.spent, f = x => `toys ${x.units}, towers ${x.towers}, piggy bank ${x.pig}, birthdays ${x.bday}`;
-      full(`<h1>${won ? 'You win!' : 'They win this time'}</h1><p>${w.late ? 'It went to bedtime. More walls standing wins. ' : ''}Time: ${Math.floor(w.t / 60)}:${String(Math.floor(w.t % 60)).padStart(2, '0')}. Longest chain: ${w.bestChain}.</p><p>Your coins: ${f(s)}.<br>Their coins: ${f(t)}.<br>House rules: ${w.rules.map(r => RULES[r].name).join(', ') || 'none'}.</p>` + levels()); wire(); }, 1500);
+    playing = false; shake = 16; const r = run, how = w.phase; shout(how === 'won' ? 'You did it!' : how === 'bed' ? 'Bedtime!' : 'Oh no!'); run.finish(); save();
+    setTimeout(() => { if (run === r && !playing) show(how === 'bed' ? 'It got late, so nobody won. You move on, but without a prize.' : ''); }, 1400);
   }
 
-  w = new G.World(1); sib = new G.Sibling(w); notes(); panel(); resize(); new ResizeObserver(resize).observe($('stage')); title(); requestAnimationFrame(t => { last = t; frame(t); });
-  window.__hr = { get w() { return w; }, get paused() { return paused; }, view: () => ({ sc, ox, oy }) }; // for tests
+  w = new G.World(1); kid = new G.Kid(w); notes(); panel(); resize(); new ResizeObserver(resize).observe($('stage')); title(); requestAnimationFrame(t => { last = t; frame(t); });
+  window.__hr = { get w() { return w; }, get run() { return run; }, get playing() { return playing; }, get held() { return held(); }, view: () => ({ sc, ox, oy }) }; // for tests
 }

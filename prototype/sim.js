@@ -1,5 +1,5 @@
-// House Rules, prototype 3: fort against fort on one road.
-// Both sides spend, build and grow up through exactly the same commands. No drawing in here.
+// House Rules, prototype 4: a run up the street, one kid at a time.
+// World = one match. Run = everything that carries from match to match. No drawing in here.
 (function (root) {
   /* ---------- the road: a rounded snake, the same from either end ---------- */
   const W = 360, H = 470, HALF = 19, STEP = 2;
@@ -30,70 +30,143 @@
   const UNITS = {
     S: { name: 'Soldier', cost: 4, make: .6, age: 0, hp: 8, dmg: 2, rate: .8, reach: 6, see: 60, r: 8, text: 'Cheap. Swarms Robots and Bears.' },
     P: { name: 'Popper', cost: 7, make: .9, age: 0, hp: 5, dmg: 2, rate: 1.1, reach: 72, see: 82, r: 8, dart: true, text: 'Shoots. Beats Soldiers.' },
-    R: { name: 'Robot', cost: 16, make: 1.5, age: 1, hp: 28, dmg: 4, rate: 1.4, reach: 6, see: 60, r: 13, text: 'Shrugs off darts.' },
+    R: { name: 'Robot', cost: 16, make: 1.5, age: 1, hp: 28, dmg: 4, rate: 1.4, reach: 6, see: 60, r: 13, text: 'Tough. Shrugs off darts.' },
     B: { name: 'Boom car', cost: 13, make: 1.2, age: 2, hp: 14, dmg: 8, rate: 1, reach: 8, see: 60, r: 10, speed: 82, text: 'Blows up a crowd. Wasted on Bears.' },
     X: { name: 'Big Bear', cost: 45, make: 3.5, age: 3, hp: 78, dmg: 9, rate: 1.25, reach: 8, see: 66, r: 22, text: 'Flattens forts. Crowds bring it down.' },
   };
   const ORDER = ['S', 'P', 'R', 'B', 'X'];
-  const AGES = [5, 6, 7, 8], BDAY = [35, 65, 100];
-  const PIG = [18, 30, 45], PIG_PAY = .5, DRIP = 1.7, BOUNTY = .3, WALL = 40, WALLS = 3, FORT = WALL * WALLS, PITY = 30, QUEUE = 6, START = 24;
+  const AGES = [5, 6, 7, 8], BDAY = [45, 90, 150];
+  const PIG = [18, 30, 45], PIG_PAY = .5, DRIP = 1.7, BOUNTY = .3, WALL = 40, PITY = 30, QUEUE = 6, START = 24;
   const TOWER = { cost: 18, name: 'Dart tower', text: 'Shoots the toy closest to your fort.' };
   const UPS = { lob: { name: 'Catapult', cost: 18, text: 'Slow, but hits a crowd.' }, long: { name: 'Long shot', cost: 18, text: 'Far, and goes through toys.' } };
   const GUN = { '': { range: 100, rate: 1.05, dmg: 2 }, lob: { range: 112, rate: 2.3, dmg: 3, blast: 28 }, long: { range: 165, rate: 2.1, dmg: 4 } };
-  const SUGAR = 210, BEDTIME = 420; // sugar rush: more pocket money, double fort damage. At bedtime more walls wins; if level, towers sleep, pocket money stops and the next wall wins
+  const SUGAR = 180, BEDTIME = 330;
 
-  const RULES = {
-    boom:    { name: 'Big boom', text: 'Broken toys explode and hurt everyone nearby.' },
-    fling:   { name: 'Return to sender', text: 'Broken toys fly back toward home and bowl over anyone in the way.' },
-    again:   { name: 'Do-over', text: 'The first time a toy breaks, it starts again from its own fort.' },
-    keepers: { name: 'Finders keepers', text: 'Break a toy by hand and it joins your side. Towers don’t count.' },
-    rico:    { name: 'Bouncy darts', text: 'Every dart bounces on to the nearest other toy. Any toy.' },
-    shove:   { name: 'Shovesies', text: 'Every hit knocks a toy back down the road.' },
-    avenge:  { name: 'Avenge me', text: 'When a toy breaks, friends nearby go wild for a few seconds.' },
-    grow:    { name: 'Winner grows', text: 'A toy that breaks another heals and gets bigger. And bigger.' },
-    double:  { name: 'Double trouble', text: 'Every new toy shows up as two, with half the health each.' },
-    secret:  { name: 'Secret inside', text: 'Break a Robot or a Bear and Soldiers climb out.' },
-    fifth:   { name: 'Five for one', text: 'Every fifth toy you break sends you a free Robot.' },
-    entry:   { name: 'Big entrance', text: 'The first hit a toy ever lands is huge, and sends its target flying.' },
-    parts:   { name: 'Spare parts', text: 'Broken toys leave a part behind. The first toy to reach it is fully fixed.' },
-    fuse:    { name: 'Hot potato', text: 'Toys that stay out too long blow up. Wherever they are.' },
+  // Stickers: bought in a match, one of two per toy, gone when the match ends.
+  const STICKERS = {
+    S: { cost: 16, a: { id: 'shield', name: 'Shields', text: 'The first hit on each Soldier bounces off.' }, b: { id: 'stampede', name: 'Sneakers', text: 'Soldiers run. They get there before your slow toys.' } },
+    P: { cost: 20, a: { id: 'far', name: 'Long barrels', text: 'Poppers shoot from much further back.' }, b: { id: 'two', name: 'Two at once', text: 'Poppers shoot two toys at the same time.' } },
+    R: { cost: 26, a: { id: 'spikes', name: 'Prickly', text: 'Toys that hit a Robot by hand get hurt too.' }, b: { id: 'fists', name: 'Big fists', text: 'Robots hit everyone around their target.' } },
+    B: { cost: 22, a: { id: 'wide', name: 'Extra boom', text: 'Boom cars blow up a much bigger circle.' }, b: { id: 'ram', name: 'Straight through', text: 'Boom cars ignore toys and go for the fort.' } },
+    X: { cost: 36, a: { id: 'honey', name: 'Honey', text: 'Bears slowly fix the friends around them.' }, b: { id: 'roar', name: 'Roar', text: 'Every few seconds, Bears scare everyone back.' } },
   };
 
+  // House rules. Only the player ever has them.
+  const RULES = {
+    boom:    { name: 'Big boom', text: 'Your toys explode when they break.' },
+    fling:   { name: 'Return to sender', text: 'Toys you break fly home and bowl over their friends.' },
+    again:   { name: 'Do-over', text: 'The first time one of your toys breaks, it starts again from your fort.' },
+    keepers: { name: 'Finders keepers', text: 'Toys you break by hand join your side. Darts and towers don’t count.' },
+    rico:    { name: 'Bouncy darts', text: 'Your darts bounce on to a second toy. Towers too.' },
+    shove:   { name: 'Shovesies', text: 'Every hit you land knocks a toy back down the road.' },
+    avenge:  { name: 'Avenge me', text: 'When your toy breaks, friends nearby go wild for a few seconds.' },
+    grow:    { name: 'Winner grows', text: 'Your toys heal and get bigger each time they break one.' },
+    double:  { name: 'Double trouble', text: 'Your toys show up as two, with half the health each.' },
+    secret:  { name: 'Secret inside', text: 'Your Robots, Boom cars and Bears are full of Soldiers. They climb out when one breaks.' },
+    fifth:   { name: 'Five for one', text: 'Every fifth toy you break sends you a free Robot.' },
+    entry:   { name: 'Big entrance', text: 'The first hit each of your toys lands is huge, and sends its target flying.' },
+    parts:   { name: 'Spare parts', text: 'Toys you break leave a part. Your next toy to touch it is fully fixed.' },
+    fuse:    { name: 'Hot potato', text: 'Your toys blow up when they reach the fort, or after 35 seconds out. Huge bang.' },
+    sticky:  { name: 'Sticky darts', text: 'Toys hit by your darts walk at half speed and hit half as often.' },
+    copycat: { name: 'Copycat', text: 'Every third toy you send brings a free twin.' },
+    dinner:  { name: 'Dessert first', text: 'Every 10 toys you break mends a bit of your fort. Even lost walls.' },
+    hype:    { name: 'Party time', text: 'While you have 6 or more toys out, they all go wild.' },
+  };
+
+  // Trophies: won after a match, kept for the whole run.
+  const TROPHIES = {
+    lunch:  { name: 'Lunch money', text: 'Start every match with 25 more coins.' },
+    half:   { name: 'Half birthday', text: 'Your first birthday each match costs half.' },
+    camp:   { name: 'Camp tower', text: 'Start every match with a Dart tower.' },
+    bigbox: { name: 'Big toy box', text: 'Your line fits 10 toys, and they come out twice as fast.' },
+    sheet:  { name: 'Sticker book', text: 'Stickers cost half.' },
+    bank:   { name: 'Bank account', text: 'Earn more while you’re holding on to coins.' },
+    hand:   { name: 'Party guests', text: 'On your birthday, one of each toy you have marches out for free.' },
+    card:   { name: 'More cardboard', text: 'Your fort gets one more wall, right now.' },
+    magnet: { name: 'Coin magnet', text: 'Every toy you break drops an extra coin.' },
+    scream: { name: 'Epic tantrum', text: 'When you lose a wall, every attacker near your fort breaks.' },
+  };
+
+  // The street. likes = how much they lean toward each toy. From = earliest house, To = latest.
+  const KIDS = {
+    milo:  { name: 'Milo', text: 'Soldiers, Soldiers, Soldiers. With shields.', stick: { S: 'shield' }, rule: 'hype', likes: { S: 6, P: 1, R: 1, B: .5, X: .5 }, army: 5, pig: 1, bday: 1, tower: .3, push: 18, from: 0, to: 3 },
+    pia:   { name: 'Pia', text: 'Poppers that shoot from way back.', stick: { P: 'far' }, rule: 'rico', likes: { S: 1.5, P: 6, R: .5, B: .5, X: .5 }, army: 3, pig: 1.5, bday: 1, tower: 1, push: 26, from: 0, to: 3 },
+    nora:  { name: 'Nora', text: 'Builds towers and waits for you to come.', stick: {}, rule: 'sticky', likes: { S: 2, P: 3, R: 1.5, B: .5, X: 1 }, army: 2, pig: 2, bday: 1.2, tower: 3, push: 40, tower0: 1, from: 0, to: 4 },
+    zoe:   { name: 'Zoe', text: 'Fast Soldiers, and they never stop coming.', stick: { S: 'stampede' }, rule: 'again', likes: { S: 4, P: 3, R: 1, B: 1, X: .5 }, army: 5, pig: 1, bday: 1.2, tower: .3, push: 20, from: 0, to: 4 },
+    gus:   { name: 'Gus', text: 'Saves up for big groups of prickly Robots.', stick: { R: 'spikes' }, rule: 'secret', likes: { S: .6, P: 1, R: 6, B: .5, X: 2 }, army: 2.5, pig: 2.5, bday: 1.5, tower: 1, push: 42, age: 1, from: 1, to: 4 },
+    twins: { name: 'The twins', text: 'Two kids, two towers, two-shot Poppers.', stick: { P: 'two' }, rule: 'double', likes: { S: 2, P: 2, R: 2, B: 1, X: 1 }, army: 3, pig: 1.5, bday: 2, tower: 1, push: 30, tower0: 2, from: 1, to: 4 },
+    theo:  { name: 'Theo', text: 'Boom cars with an extra big boom.', stick: { B: 'wide' }, rule: 'boom', likes: { S: 4, P: 1, R: 1, B: 3, X: .5 }, army: 3.5, pig: 1, bday: 1.5, tower: .5, push: 28, age: 1, from: 2, to: 4 },
+    otis:  { name: 'Otis', text: 'Grows up fast. Watch out for the Bears.', stick: { X: 'roar' }, rule: 'grow', likes: { S: 1.5, P: 1, R: 4, B: .5, X: 3 }, army: 3, pig: 1.5, bday: 2.5, tower: 1, push: 40, age: 1, from: 2, to: 4 },
+    sib:   { name: 'Your big sibling', text: 'Plays with everything, and plays to win.', stick: {}, rule: 'keepers', likes: { S: 2, P: 2, R: 2, B: 1.5, X: 3 }, army: 3, pig: 1.5, bday: 2.5, tower: 1.5, push: 40, age: 1, tower0: 1, from: 9, to: 9 },
+  };
+  // One entry per house: pocket money, how sharp they are, how many walls.
+  const curve = (b, st) => b.map((boost, i) => ({ boost, level: [0, 0, 1, 1, 2, 2][i], walls: [1, 2, 2, 3, 3, 4][i], stickers: st[i] }));
+  const STREET = curve([.6, 1.1, 1.8, 2.6, 3.6, 5], [0, 0, 1, 2, 3, 5]);
+
   const other = s => s === 'me' ? 'them' : 'me';
-  const purse = () => ({ coins: START, pig: 0, age: 0, fort: FORT, queue: [], prog: 0, slots: [{ on: 0, up: '', cd: 0 }, { on: 0, up: '', cd: 0 }], broke: 0, spent: { units: 0, towers: 0, pig: 0, bday: 0 } });
+  const purse = o => ({ coins: START, pig: 0, age: 0, fort: WALL * 3, max: WALL * 3, queue: [], prog: 0, slots: [{ on: 0, up: '', cd: 0 }, { on: 0, up: '', cd: 0 }], broke: 0, sent: 0, rules: [], trophies: [], stick: {}, spent: { toys: 0, towers: 0, piggy: 0, birthdays: 0, stickers: 0 }, ...o });
+  const random = o => { let t = (o.rnd = (o.rnd + 0x6D2B79F5) | 0); t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const draw = (o, from, n) => { const a = [...from], out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(random(o) * a.length), 1)[0]); return out; };
 
   class World {
-    constructor(seed = 1, o = {}) { Object.assign(this, { rnd: seed >>> 0 || 1, t: 0, phase: 'play', me: purse(), them: purse(), rules: [], by: {}, offers: null, units: [], uid: 0, parts: [], bestChain: 0, chain: 0, chainT: 0, boost: o.boost || 1, style: o.style || 'mixed', level: o.level || 1 }); this.flung = []; this.lobs = []; this.tasks = []; this.events = []; }
-    static load(d) { const w = new World(1); Object.assign(w, d); w.flung = []; w.lobs = []; w.tasks = []; w.events = []; return w; }
+    constructor(seed = 1, o = {}) {
+      const kid = KIDS[o.kid || 'milo'], house = STREET[o.house || 0];
+      Object.assign(this, { rnd: seed | 0 || 1, t: 0, phase: 'play', kid: o.kid || 'milo', house: o.house || 0, boost: house.boost, level: house.level, last: (o.house || 0) === STREET.length - 1, offers: null, today: [], units: [], uid: 0, parts: [], bestChain: 0, chain: 0, chainT: 0 });
+      this.me = purse({ rules: [...(o.rules || [])], trophies: [...(o.trophies || [])], max: WALL * (o.maxWalls || 3), fort: WALL * (o.walls || 3) });
+      this.them = purse({ fort: WALL * house.walls, max: WALL * house.walls, age: kid.age || 0, coins: START * Math.max(1, house.boost) });
+      if (this.won('lunch')) this.me.coins += 25; if (this.won('camp')) this.me.slots[0].on = 1; for (let i = 0; i < (kid.tower0 || 0); i++) this.them.slots[i].on = 1; Object.assign(this.them.stick, kid.stick);
+      // later kids turn up with stickers on their favorite toys
+      Object.entries(kid.likes).filter(([k]) => !kid.stick[k]).sort((a, b) => b[1] - a[1]).slice(0, house.stickers).forEach(([k]) => { this.them.stick[k] = STICKERS[k][random(this) < .5 ? 'a' : 'b'].id; });
+      this.fresh();
+    }
+    fresh() { this.flung = []; this.lobs = []; this.tasks = []; this.events = []; }
+    static load(d) { const w = new World(1); Object.assign(w, d); w.fresh(); return w; }
     save() { const { flung, lobs, tasks, events, ...d } = this; return d; }
-    rand() { let t = (this.rnd = (this.rnd + 0x6D2B79F5) | 0); t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
-    on(r) { return this.rules.includes(r); }
+    rand() { return random(this); }
+    on(side, r) { return this[side].rules.includes(r); }
+    won(t) { return this.me.trophies.includes(t); }
     ev(k, o) { this.events.push({ k, ...o }); }
+    fire(side, r) { this.ev('rule', { side, r }); }
     after(sec, f) { this.tasks.push({ at: this.t + sec, f }); }
-    income(side) { const p = this[side]; return this.overtime ? 0 : (DRIP + PIG_PAY * p.pig) * (this.t >= SUGAR ? 1.5 : 1) * (side === 'them' ? this.boost : 1); }
+    income(side) { const p = this[side]; return (DRIP + PIG_PAY * p.pig + (side === 'me' && this.won('bank') ? Math.min(2, p.coins / 40) : 0)) * (this.t >= SUGAR ? 1.5 : 1) * (side === 'them' ? this.boost : 1); }
 
-    /* ----- commands: the page and the sibling both use these ----- */
+    /* ----- commands: the page, the bots and the kids all use these ----- */
     pay(side, c, what) { const p = this[side]; if (p.coins < c) return false; p.coins -= c; p.spent[what] += c; return true; }
-    send(side, type) { const p = this[side]; if (UNITS[type].age > p.age || p.queue.length >= QUEUE || !this.pay(side, UNITS[type].cost, 'units')) return false; p.queue.push(type); (p.bought ||= {})[type] = (p.bought[type] || 0) + UNITS[type].cost; return true; }
-    unsend(side, i) { const p = this[side]; if (i === undefined || !p.queue[i]) return false; const c = UNITS[p.queue[i]].cost; p.coins += c; p.spent.units -= c; p.queue.splice(i, 1); if (!i) p.prog = 0; return true; }
-    pig(side) { const p = this[side]; if (p.pig >= PIG.length || !this.pay(side, PIG[p.pig], 'pig')) return false; p.pig++; this.ev('pig', { side }); return true; }
+    room(side) { return side === 'them' ? QUEUE + this.house : this.won('bigbox') ? 10 : QUEUE; }
+    send(side, type) { const p = this[side]; if (UNITS[type].age > p.age || p.queue.length >= this.room(side) || !this.pay(side, UNITS[type].cost, 'toys')) return false; p.queue.push(type); return true; }
+    unsend(side, i) { const p = this[side]; if (!p.queue[i]) return false; const c = UNITS[p.queue[i]].cost; p.coins += c; p.spent.toys -= c; p.queue.splice(i, 1); if (!i) p.prog = 0; return true; }
+    pig(side) { const p = this[side]; if (p.pig >= PIG.length || !this.pay(side, PIG[p.pig], 'piggy')) return false; p.pig++; return true; }
     tower(side, i, up) { const s = this[side].slots[i]; if (up ? !s.on || s.up : s.on) return false; if (!this.pay(side, up ? UPS[up].cost : TOWER.cost, 'towers')) return false; s.on = 1; s.up = up || ''; s.cd = .3; this.ev('built', { side, i }); return true; }
-    birthday(side) { const p = this[side]; if (p.age >= BDAY.length || this.offers || !this.pay(side, BDAY[p.age], 'bday')) return false; p.age++; const open = Object.keys(RULES).filter(k => !this.on(k)), three = []; while (three.length < 3) three.push(open.splice(Math.floor(this.rand() * open.length), 1)[0]);
-      this.offers = { side, three }; if (side === 'me') this.phase = 'pick'; this.ev('birthday', { side, age: p.age }); return true; }
-    choose(r) { const { side } = this.offers; this.rules.push(r); this.by[r] = side; this.offers = null; this.phase = 'play'; this.ev('newrule', { side, r }); }
-    // A wall falls: its owner throws a tantrum. Attackers go flying and the owner gets a little money.
-    tantrum(side) { const back = side === 'me' ? -1 : 1; this[side].coins += PITY; this.ev('tantrum', { side, left: this.walls(side) });
-      this.units.forEach(u => { const f = this.far(u); if (u.side !== side && f > .45) { u.toss = back * (f - .3) * LEN / .5; u.cd = 1; } }); this.after(.02, () => this.units.forEach(u => { if (u.side !== side && u.toss) this.hurt(u, 3, { side }); })); }
+    stickerCost(type) { return Math.ceil(STICKERS[type].cost * (this.won('sheet') ? .5 : 1)); }
+    sticker(side, type, ab) { const p = this[side]; if (p.stick[type] || UNITS[type].age > p.age || !this.pay(side, this.stickerCost(type), 'stickers')) return false; p.stick[type] = STICKERS[type][ab].id; if (p.stick[type] === 'shield') this.units.forEach(u => { if (u.side === side && u.type === 'S') u.shield = 1; }); this.ev('sticker', { side, type }); return true; }
+    bdayCost(side) { const p = this[side]; return p.age >= BDAY.length ? 0 : Math.ceil(BDAY[p.age] * (side === 'me' && !p.age && this.won('half') ? .5 : 1)); }
+    birthday(side) {
+      const p = this[side], c = this.bdayCost(side); if (!c || this.offers || !this.pay(side, c, 'birthdays')) return false; p.age++; this.ev('birthday', { side, age: p.age });
+      if (side === 'me') { if (this.won('hand')) ORDER.filter(k => UNITS[k].age <= p.age).forEach((k, i) => this.after(i * .35, () => this.spawn('me', k, LEN - 4))); this.offers = draw(this, Object.keys(RULES).filter(k => !p.rules.includes(k)), 3); this.phase = 'pick'; }
+      return true;
+    }
+    choose(r) { this.me.rules.push(r); this.today.push(r); this.offers = null; this.phase = 'play'; }
+
+    /* ----- forts ----- */
     walls(side) { return Math.ceil(this[side].fort / WALL); }
     far(u) { return u.side === 'me' ? 1 - u.s / LEN : u.s / LEN; } // 0 at its own fort, 1 at the other one
+    // A wall falls: its owner throws a tantrum. Attackers go flying and the owner gets a little money.
+    tantrum(side) {
+      const back = side === 'me' ? -1 : 1, epic = side === 'me' && this.won('scream'); this[side].coins += PITY; this.ev('tantrum', { side, left: this.walls(side) });
+      this.after(.02, () => this.units.forEach(u => { const f = this.far(u); if (u.side === side || !u.alive || f < .45) return; if (epic && f > .7) return this.hurt(u, 999, { side }); u.toss = back * (f - .3) * LEN / .5; u.cd = 1; this.hurt(u, 3, { side }); }));
+    }
+    ram(u, dmg) {
+      dmg = Math.round(dmg * (u.type === 'X' ? 3 : 1.5) * (this.t >= SUGAR ? 2 : 1)); const side = other(u.side), p = this[side], n = this.walls(side); if (this.t < (p.safe || 0)) return;
+      p.fort = Math.max(0, (n - 1) * WALL, p.fort - dmg); this.ev('ram', { u, dmg, side }); if (p.fort > 0 && this.walls(side) < n) { p.safe = this.t + 1.5; this.tantrum(side); }
+    }
 
     /* ----- toys ----- */
     spawn(side, type, s, o = {}) {
-      const d = UNITS[type], two = this.on('double') && !o.derived; let u;
-      if (this.units.length > 150) return;
+      if (this.units.length > 150) return; const d = UNITS[type], two = this.on(side, 'double') && !o.derived; let u;
       for (let k = 0; k < (two ? 2 : 1); k++) {
         const max = two || o.half ? Math.ceil(d.hp / 2) : d.hp;
-        u = { id: ++this.uid, side, type, s: s + (side === 'me' ? 1 : -1) * k * 5, l: (this.rand() - .5) * 2 * (HALF - d.r * .5), hp: max, max, dmg: d.dmg, size: two || o.half ? .86 : 1, cd: .1, alive: true, wild: 0, age: 0, fresh: true, ...o };
+        u = { id: ++this.uid, side, type, s: s + (side === 'me' ? 1 : -1) * k * 5, l: (this.rand() - .5) * 2 * (HALF - d.r * .5), hp: max, max, dmg: d.dmg, size: two || o.half ? .86 : 1, cd: .1, alive: true, wild: 0, slow: 0, age: 0, fresh: true, ...o };
+        if (this[side].stick[type] === 'shield') u.shield = 1;
         u.l = Math.max(-HALF, Math.min(HALF, u.l)); u.ps = u.s; u.pl = u.l; u.hop = this.rand() * 6; this.units.push(u); this.ev('spawn', { u });
       }
       return u;
@@ -108,48 +181,57 @@
       const due = this.tasks.filter(t => t.at <= this.t); if (due.length) { this.tasks = this.tasks.filter(t => t.at > this.t); due.forEach(t => t.f()); }
       for (const side of ['me', 'them']) {
         const p = this[side]; p.coins += this.income(side) * dt;
-        if (p.queue.length) { p.prog += dt / UNITS[p.queue[0]].make; if (p.prog >= 1) { p.prog = 0; this.spawn(side, p.queue.shift(), side === 'me' ? LEN - 4 : 4); } }
+        if (p.queue.length) { p.prog += dt / UNITS[p.queue[0]].make * (side === 'them' ? 1 + this.house * .3 : this.won('bigbox') ? 2 : 1); if (p.prog >= 1) { p.prog = 0; const k = p.queue.shift(), at = side === 'me' ? LEN - 4 : 4; this.spawn(side, k, at); if (this.on(side, 'copycat') && ++p.sent % 3 === 0) { this.fire(side, 'copycat'); this.spawn(side, k, at); } } }
+        if (this.on(side, 'hype')) { const mine = this.units.filter(u => u.side === side && u.alive); if (mine.length >= 6) { mine.forEach(u => { u.wild = Math.max(u.wild, .2); }); this.fire(side, 'hype'); } }
         this.shoot(side, dt);
       }
       this.move(dt); this.fly(dt); this.units = this.units.filter(u => u.alive);
-      const a = this.walls('me'), b = this.walls('them'), bed = this.t >= BEDTIME;
-      if (!a || !b || (bed && a !== b)) { this.phase = a > b ? 'won' : 'lost'; this.late = bed; this.ev('over'); }
-      else if (bed && !this.overtime) { this.overtime = true; this.ev('overtime'); }
-      else if (bed && this.t > BEDTIME + 75) { const d = this.me.fort - this.them.fort || this.me.broke - this.them.broke; this.phase = d >= 0 ? 'won' : 'lost'; this.late = true; this.ev('over'); }
+      if (!this.me.fort || !this.them.fort) { this.phase = this.me.fort ? 'won' : 'lost'; this.ev('over'); }
+      else if (this.t >= BEDTIME && !this.last) { this.phase = 'bed'; this.ev('over'); }                        // called off: you move on, empty-handed
+      else if (this.t >= BEDTIME && !this.awake) { this.awake = true; this.ev('awake'); }                       // the last match goes on, with towers asleep
+      else if (this.t >= BEDTIME + 150) { this.phase = this.me.fort / this.me.max >= this.them.fort / this.them.max ? 'won' : 'lost'; this.ev('over'); }
     }
     move(dt) {
       const us = this.units, ready = [];
       for (const u of us) {
-        if (!u.alive) continue; const d = UNITS[u.type], dir = u.side === 'me' ? -1 : 1, v = (d.speed || MARCH) * (u.wild > 0 ? 1.5 : 1) * dt;
-        if (u.toss) { u.s += u.toss * dt; u.air = (u.air || 0) + dt; if (u.air > .5) { u.toss = 0; u.air = 0; } continue; } u.age += dt; u.cd -= dt * (u.wild > 0 ? 2 : 1); u.wild -= dt; u.go = 0;
-        if (this.on('fuse') && u.age > 36) { this.ev('rule', { r: 'fuse' }); this.burst(u, 4, 40, true); this.hurt(u, 999, { side: other(u.side) }); continue; }
+        if (!u.alive) continue; if (u.toss) { u.s += u.toss * dt; u.air = (u.air || 0) + dt; if (u.air > .5) { u.toss = 0; u.air = 0; } continue; }
+        const d = UNITS[u.type], st = this[u.side].stick[u.type], dir = u.side === 'me' ? -1 : 1, v = (d.speed || MARCH) * (st === 'stampede' ? 1.75 : 1) * (u.wild > 0 ? 1.5 : 1) * (u.slow > 0 ? .5 : 1) * dt, far = st === 'far' ? 44 : 0;
+        u.age += dt; u.cd -= dt * (u.wild > 0 ? 2 : 1) * (u.slow > 0 ? .5 : 1); u.wild -= dt; u.slow -= dt; u.go = 0;
+        if (this.on(u.side, 'fuse') && (u.age > 35 || (u.side === 'me' ? u.s : LEN - u.s) < 26)) { this.fire(u.side, 'fuse'); this.burst(u, 8, 62); if ((u.side === 'me' ? u.s : LEN - u.s) < 60) this.ram(u, 4 + UNITS[u.type].cost * .5); this.hurt(u, 999, { side: other(u.side) }); continue; }
+        if (u.type === 'X' && st && (u.trick = (u.trick || 0) + dt) > (st === 'roar' ? 4.5 : 1)) { u.trick = 0;
+          if (st === 'honey') us.forEach(o => { if (o.alive && o.side === u.side && o !== u && o.hp < o.max && Math.hypot(o.s - u.s, o.l - u.l) < 70) { o.hp = Math.min(o.max, o.hp + 2); this.ev('heal', { u: o }); } });
+          else { const hit = us.filter(o => o.alive && o.side !== u.side && Math.hypot(o.s - u.s, o.l - u.l) < 74); if (hit.length) { this.ev('roar', { u }); hit.forEach(o => { this.knock(o, dir * 46, true); o.cd = Math.max(o.cd, .5); }); } else u.trick = 4.5; } }
         let foe = null, fd = 1e9;
-        for (const o of us) if (o.alive && o.side !== u.side) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < fd) { fd = q; foe = o; } }
-        const reach = foe ? d.reach + d.r * u.size + UNITS[foe.type].r * foe.size : 0, gate = (u.side === 'me' ? u.s : LEN - u.s) - 14;
+        if (st !== 'ram') for (const o of us) if (o.alive && o.side !== u.side) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < fd) { fd = q; foe = o; } }
+        const reach = foe ? d.reach + far + d.r * u.size + UNITS[foe.type].r * foe.size : 0, gate = (u.side === 'me' ? u.s : LEN - u.s) - 14;
         if (foe && fd <= reach) { if (u.cd <= 0) { u.cd = d.rate; ready.push([u, foe]); } }
-        else if (gate <= d.reach + d.r) { if (u.cd <= 0) { u.cd = d.rate; ready.push([u, null]); } }
-        else if (foe && fd < d.see + UNITS[foe.type].r && this.far(foe) < .985) { u.s += (foe.s - u.s) / fd * v; u.l += (foe.l - u.l) / fd * v; u.go = 1; }
+        else if (gate <= d.reach + far + d.r) { if (u.cd <= 0) { u.cd = d.rate; ready.push([u, null]); } }
+        else if (foe && fd < d.see + far + UNITS[foe.type].r && this.far(foe) < .985) { u.s += (foe.s - u.s) / fd * v; u.l += (foe.l - u.l) / fd * v; u.go = 1; }
         else { u.s += dir * v; u.go = 1; }
       }
       for (const [u, o] of ready) {
-        u.lunge = 1; const d = UNITS[u.type];
-        if (u.type === 'B') { this.burst(u, u.dmg, 52, false); if (!o) this.ram(u, 18); u.alive = false; this.ev('break', { u, chain: this.chain }); continue; }
+        u.lunge = 1; const d = UNITS[u.type], st = this[u.side].stick[u.type], back = u.side === 'me' ? -1 : 1;
+        if (u.type === 'B') { u.alive = false; this.burst(u, u.dmg, st === 'wide' ? 72 : 52); if (!o) this.ram(u, 18); this.ev('break', { u, chain: this.chain }); this.wake(u); continue; }
         if (!o) { this.ram(u, u.dmg); continue; }
-        this.ev(d.dart ? 'dart' : 'swing', { u, o, side: u.side }); let dmg = u.dmg;
-        if (u.fresh && this.on('entry')) { dmg *= 3; this.ev('rule', { r: 'entry' }); this.knock(o, (u.side === 'me' ? -1 : 1) * 34, true); } u.fresh = false;
-        this.hurt(o, dmg, { side: u.side, u, dart: d.dart });
+        this.strike(u, o, u.dmg);
+        if (st === 'two') { const p = us.filter(x => x.alive && x !== o && x.side !== u.side && Math.hypot(x.s - u.s, x.l - u.l) < d.reach + 18)[0]; if (p) this.strike(u, p, u.dmg); }
+        if (st === 'fists') { this.ev('boom', { s: o.s, l: o.l, r: 34 }); us.forEach(x => { if (x !== o && x.alive && x.side !== u.side && Math.hypot(x.s - o.s, x.l - o.l) < 36) { this.knock(x, back * 10, true); this.hurt(x, u.dmg / 2, { side: u.side, u }); } }); }
+        u.fresh = false;
       }
-      // elbow room
-      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j], ds = b.s - a.s; if (ds > 40 || ds < -40) continue;
+      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j], ds = b.s - a.s; if (ds > 40 || ds < -40) continue; // elbow room
         const dl = b.l - a.l, need = (UNITS[a.type].r * a.size + UNITS[b.type].r * b.size) * .92, q = Math.hypot(ds, dl) || .01; if (q >= need) continue;
         const wa = UNITS[a.type].r ** 2, wb = UNITS[b.type].r ** 2, k = (need - q) * .35 / q, ka = k * wb / (wa + wb), kb = k * wa / (wa + wb); a.s -= ds * ka; a.l -= dl * ka; b.s += ds * kb; b.l += dl * kb; }
       for (const u of us) { u.l = Math.max(-HALF, Math.min(HALF, u.l)); u.s = Math.max(4, Math.min(LEN - 4, u.s)); }
-      if (this.parts.length) this.parts = this.parts.filter(p => { if (this.t > p.t + 14) return false; const u = this.t > p.t + .5 && us.find(u => u.alive && u.hp < u.max && Math.abs(u.s - p.s) < 13 && Math.abs(u.l - p.l) < 15); if (!u) return true; u.hp = u.max; this.ev('rule', { r: 'parts' }); this.ev('fix', { u }); return false; });
+      if (this.parts.length) this.parts = this.parts.filter(p => { if (this.t > p.t + 16) return false; const u = this.t > p.t + .4 && us.find(u => u.alive && u.side === p.side && u.hp < u.max && Math.abs(u.s - p.s) < 15 && Math.abs(u.l - p.l) < 18); if (!u) return true; u.hp = u.max; this.fire(p.side, 'parts'); this.ev('fix', { u }); return false; });
     }
-    ram(u, dmg) { dmg = Math.round(dmg * (u.type === 'X' ? 3 : 1.5) * (this.t >= SUGAR ? 2 : 1)); const side = other(u.side), p = this[side], n = this.walls(side); if (this.t < (p.safe || 0)) return; p.fort = Math.max(0, Math.max((n - 1) * WALL, p.fort - dmg)); this.ev('ram', { u, dmg, side }); if (p.fort > 0 && this.walls(side) < n) { p.safe = this.t + 1.5; this.tantrum(side); } }
-    burst(u, dmg, r, everyone) { this.ev('boom', { s: u.s, l: u.l, r }); for (const o of this.units) if (o.alive && o !== u && (everyone || o.side !== u.side) && Math.hypot(o.s - u.s, o.l - u.l) < r + UNITS[o.type].r * .5) this.hurt(o, dmg, { side: u.side }); }
+    strike(u, o, dmg) {
+      const dart = UNITS[u.type].dart; this.ev(dart ? 'dart' : 'swing', { u, o, side: u.side });
+      if (u.fresh && this.on(u.side, 'entry')) { dmg *= 3; this.fire(u.side, 'entry'); this.knock(o, (u.side === 'me' ? -1 : 1) * 34, true); }
+      const thorn = this[o.side].stick[o.type] === 'spikes' && !dart; this.hurt(o, dmg, { side: u.side, u, dart }); if (thorn) this.hurt(u, 1.5, { side: o.side });
+    }
+    burst(u, dmg, r) { this.ev('boom', { s: u.s, l: u.l, r }); for (const o of this.units) if (o.alive && o.side !== u.side && Math.hypot(o.s - u.s, o.l - u.l) < r + UNITS[o.type].r * .5) this.hurt(o, dmg, { side: u.side }); }
     shoot(side, dt) {
-      if (this.overtime) return;
+      if (this.awake) return;
       this[side].slots.forEach((p, i) => {
         if (!p.on || (p.cd -= dt) > 0) return; const gun = GUN[p.up], [x, y] = SLOTS[side][i];
         const seen = this.units.filter(u => u.alive && u.side !== side).map(u => { const q = pos(u.s, u.l); return { u, q, d: Math.hypot(q.x - x, q.y - y) }; }).filter(o => o.d <= gun.range + UNITS[o.u.type].r); if (!seen.length) return;
@@ -158,7 +240,7 @@
           this.lobs.push({ x, y, side, to: pos(best.u.s + lead, best.u.l), t: 0, d: fly, gun }); this.ev('lob', { side, i }); return; }
         const o = seen.sort((a, b) => this.far(b.u) - this.far(a.u))[0], src = { side, dart: true };
         if (p.up === 'long') { const dx = (o.q.x - x) / o.d, dy = (o.q.y - y) / o.d; this.ev('beam', { side, i, x2: x + dx * gun.range, y2: y + dy * gun.range });
-          seen.filter(k => { const a = (k.q.x - x) * dx + (k.q.y - y) * dy, b = Math.abs((k.q.x - x) * dy - (k.q.y - y) * dx); return a > 0 && b < 7 + UNITS[k.u.type].r; }).forEach((k, n) => this.hurt(k.u, gun.dmg, { ...src, dart: !n })); }
+          seen.filter(k => { const a = (k.q.x - x) * dx + (k.q.y - y) * dy, b = Math.abs((k.q.x - x) * dy - (k.q.y - y) * dx); return a > 0 && b < 7 + UNITS[k.u.type].r; }).forEach((k, n) => this.hurt(k.u, gun.dmg, { ...src, bounced: !!n })); }
         else { this.ev('dart', { i, o: o.u, side }); this.hurt(o.u, gun.dmg, src); }
       });
     }
@@ -166,68 +248,89 @@
       this.lobs = this.lobs.filter(b => { if ((b.t += dt) < b.d) return true; this.ev('blast', { x: b.to.x, y: b.to.y, r: b.gun.blast });
         this.units.forEach(u => { if (!u.alive || u.side === b.side) return; const q = pos(u.s, u.l); if (Math.hypot(q.x - b.to.x, q.y - b.to.y) < b.gun.blast + UNITS[u.type].r * .5) this.hurt(u, b.gun.dmg, { side: b.side }); }); return false; });
       this.flung = this.flung.filter(f => { const v = 380 * dt; f.s += f.dir * v; f.left -= v;
-        this.units.forEach(u => { if (u.alive && !f.hit.has(u.id) && Math.abs(u.s - f.s) < 13 && Math.abs(u.l - f.l) < 15) { f.hit.add(u.id); this.knock(u, f.dir * 14); this.hurt(u, 2, { side: f.by }); this.ev('bowl', { u }); } });
+        this.units.forEach(u => { if (u.alive && u.side === f.side && !f.hit.has(u.id) && Math.abs(u.s - f.s) < 13 && Math.abs(u.l - f.l) < 16) { f.hit.add(u.id); this.knock(u, f.dir * 14); this.hurt(u, 2, { side: f.by }); this.ev('bowl', { u }); } });
         return f.left > 0 && f.s > 4 && f.s < LEN - 4; });
     }
     knock(u, ds, light) { u.s = Math.max(4, Math.min(LEN - 4, u.s + ds / (light ? 1 + UNITS[u.type].r / 40 : UNITS[u.type].r / 8))); }
     hurt(u, dmg, src) {
-      if (!u.alive) return; const plink = src.dart && u.type === 'R'; if (plink) dmg /= 2; u.hp -= dmg; this.ev('hit', { u, dmg, plink });
-      if (src.dart && !src.bounced && this.on('rico')) { let b = null, bd = 64; for (const o of this.units) if (o.alive && o !== u && o !== src.u) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < bd) { bd = q; b = o; } }
-        if (b) this.after(.09, () => { if (b.alive) { this.ev('rule', { r: 'rico' }); this.ev('bounce', { a: u, o: b }); this.hurt(b, 2, { ...src, bounced: true }); } }); }
-      if (this.on('shove')) { this.ev('rule', { r: 'shove' }); this.knock(u, (u.side === 'me' ? 1 : -1) * 7); }
+      if (!u.alive) return; if (u.shield && dmg < 900) { u.shield = 0; this.ev('block', { u }); return; }
+      const plink = src.dart && u.type === 'R'; if (plink) dmg /= 2; u.hp -= dmg; this.ev('hit', { u, dmg, plink });
+      if (src.dart && !src.bounced && this.on(src.side, 'rico')) { let b = null, bd = 64; for (const o of this.units) if (o.alive && o !== u && o.side !== src.side) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < bd) { bd = q; b = o; } }
+        if (b) this.after(.09, () => { if (b.alive) { this.fire(src.side, 'rico'); this.ev('bounce', { a: u, o: b }); this.hurt(b, 2, { ...src, bounced: true }); } }); }
+      if (src.dart && this.on(src.side, 'sticky')) { if (u.slow <= 0) this.fire(src.side, 'sticky'); u.slow = 2.5; }
+      if (this.on(src.side, 'shove')) { this.fire(src.side, 'shove'); this.knock(u, (src.side === 'me' ? -1 : 1) * 13); }
       if (u.hp <= 0) this.smash(u, src);
     }
+    // what a broken toy leaves behind for its own side
+    wake(u) {
+      const { s, l, side, type } = u, small = { derived: true };
+      if (this.on(side, 'avenge')) { let n = 0; this.units.forEach(o => { if (o.alive && o.side === side && Math.abs(o.s - s) < 85) { o.wild = 4; n++; } }); if (n) this.fire(side, 'avenge'); }
+      if (this.on(side, 'boom')) this.after(.14, () => { this.fire(side, 'boom'); this.burst({ s, l, side }, 2.5, 36); });
+      if (this.on(side, 'secret') && (type === 'R' || type === 'X' || type === 'B')) this.after(.2, () => { this.fire(side, 'secret'); for (let k = 0; k < (type === 'X' ? 6 : 3); k++) this.spawn(side, 'S', s + (k - 1) * 9, { ...small, l: (k % 2 ? 9 : -9) }); });
+      if (this.on(side, 'again') && !u.redo && !u.derived) this.after(.8, () => { this.fire(side, 'again'); this.spawn(side, type, side === 'me' ? LEN - 4 : 4, { ...small, redo: true, max: u.max, hp: u.max, size: u.size }); });
+    }
     smash(u, src) {
-      u.alive = false; this.chain++; this.chainT = .9; this.bestChain = Math.max(this.bestChain, this.chain); this.ev('break', { u, chain: this.chain });
-      const { s, l, side, type } = u, foe = other(side), dir = side === 'me' ? 1 : -1, small = { derived: true }, paid = u.derived ? 1 : Math.ceil(UNITS[type].cost * BOUNTY * (u.max < UNITS[type].hp ? .5 : 1));
-      this[foe].coins += paid; this[foe].broke++; if (foe === 'me') this.ev('coin', { s, l, n: paid });
-      if (this.on('fifth') && this[foe].broke % 5 === 0) { this.ev('rule', { r: 'fifth' }); this.spawn(foe, 'R', foe === 'me' ? LEN - 4 : 4, small); }
-      if (this.on('grow') && src.u && src.u.alive && (src.u.grown || 0) < 6) { const k = src.u; k.grown = (k.grown || 0) + 1; k.max += 3; k.hp = Math.min(k.max, k.hp + 6); k.dmg += .5; k.size += .09; this.ev('rule', { r: 'grow' }); this.ev('grow', { u: k }); }
-      if (this.on('avenge')) { let n = 0; this.units.forEach(o => { if (o.alive && o.side === side && Math.abs(o.s - s) < 60) { o.wild = 3; n++; } }); if (n) this.ev('rule', { r: 'avenge' }); }
-      if (this.on('parts')) this.parts.push({ s, l, t: this.t });
-      if (this.on('fling')) { this.ev('rule', { r: 'fling' }); this.flung.push({ s, l, dir, side, type, by: foe, left: 150, hit: new Set([u.id]), size: u.size }); }
-      if (this.on('boom')) this.after(.14, () => { this.ev('rule', { r: 'boom' }); this.burst({ s, l, side: foe }, 2, 34, true); });
-      if (this.on('secret') && (type === 'R' || type === 'X')) this.after(.2, () => { this.ev('rule', { r: 'secret' }); for (let k = 0; k < (type === 'X' ? 5 : 2); k++) this.spawn(side, 'S', s + (k - 1) * 9, { ...small, l: (k % 2 ? 9 : -9) }); });
-      if (this.on('keepers') && src.u && !u.turned && type !== 'X') this.after(.4, () => { this.ev('rule', { r: 'keepers' }); this.spawn(foe, type, s, { ...small, half: true, l, turned: true }); });
-      else if (this.on('again') && !u.redo && !u.derived) this.after(.8, () => { this.ev('rule', { r: 'again' }); this.spawn(side, type, side === 'me' ? LEN - 4 : 4, { ...small, redo: true, max: u.max, hp: u.max, size: u.size }); });
+      u.alive = false; const { s, l, side, type } = u, foe = other(side), p = this[foe], small = { derived: true };
+      if (side === 'them') { this.chain++; this.chainT = .9; this.bestChain = Math.max(this.bestChain, this.chain); } this.ev('break', { u, chain: this.chain });
+      const paid = (u.derived ? 1 : Math.ceil(UNITS[type].cost * BOUNTY / (foe === 'me' ? Math.max(1, this.boost) : 1) * (u.max < UNITS[type].hp ? .5 : 1))) + (foe === 'me' && this.won('magnet') ? 1 : 0);
+      p.coins += paid; p.broke++; if (foe === 'me') this.ev('coin', { s, l, n: paid });
+      if (this.on(foe, 'fifth') && p.broke % 5 === 0) { this.fire(foe, 'fifth'); this.spawn(foe, 'R', foe === 'me' ? LEN - 4 : 4, small); }
+      if (this.on(foe, 'dinner') && p.broke % 10 === 0 && p.fort < p.max) { this.fire(foe, 'dinner'); p.fort = Math.min(p.max, p.fort + 6); this.ev('mend', { side: foe }); }
+      if (this.on(foe, 'grow') && src.u && src.u.alive && (src.u.grown || 0) < 6) { const k = src.u; k.grown = (k.grown || 0) + 1; k.max += 3; k.hp = Math.min(k.max, k.hp + 6); k.dmg += .5; k.size += .09; this.fire(foe, 'grow'); this.ev('grow', { u: k }); }
+      if (this.on(foe, 'parts')) this.parts.push({ s, l, t: this.t, side: foe });
+      if (this.on(foe, 'fling')) { this.fire(foe, 'fling'); this.flung.push({ s, l, dir: side === 'me' ? 1 : -1, side, type, by: foe, left: 170, hit: new Set([u.id]), size: u.size }); }
+      if (this.on(foe, 'keepers') && src.u && !UNITS[src.u.type].dart && !u.turned && type !== 'X') this.after(.4, () => { this.fire(foe, 'keepers'); this.spawn(foe, type, s, { ...small, half: true, l, turned: true }); });
+      this.wake(u);
     }
   }
 
-  /* ---------- the sibling: spends like you do, with a temper of its own ---------- */
-  // how each toy does against each other, coin for coin. Measured with: node balance.js duels
+  /* ---------- the kids: they spend like you do, each with their own habits ---------- */
+  // how each toy does against each other, coin for coin. Measured with prototype 3’s duels (see git history)
   const VERSUS = { S: { S: 0, P: -.9, R: .6, B: .1, X: .45 }, P: { S: .9, P: 0, R: -.5, B: -.35, X: .2 }, R: { S: -.6, P: .5, R: 0, B: .3, X: -.2 }, B: { S: 0, P: .35, R: -.25, B: 0, X: -.6 }, X: { S: -.4, P: -.2, R: .2, B: .6, X: 0 } };
-  const STYLES = {
-    pushy: { name: 'in a pushy mood', army: 5, pig: 1, bday: 1.4, tower: .4, push: 20 },
-    saver: { name: 'saving up for something', army: 2, pig: 3, bday: 2.2, tower: 1, push: 40 },
-    guard: { name: 'guarding their stuff', army: 2, pig: 1.6, bday: 1.6, tower: 3, push: 34 },
-  };
-  class Sibling {
-    constructor(w, side = 'them') { this.w = w; this.side = side; this.wait = [9, 2, 1][w.level]; this.goal = null; }
+  const PLAIN = { likes: { S: 2, P: 2, R: 2, B: 1.5, X: 2.5 }, army: 3, pig: 2.2, bday: 2, tower: 1, push: 36 };
+  class Kid {
+    constructor(w, side = 'them', level) { this.w = w; this.side = side; this.d = side === 'them' ? KIDS[w.kid] : PLAIN; this.lv = level ?? w.level; this.wait = side === 'them' ? [7, 2, 1][this.lv] : 1; this.goal = null; }
     think(dt) {
-      if ((this.wait -= dt) > 0 || this.w.phase !== 'play') return; const w = this.w, me = this.side, p = w[me], st = STYLES[w.styleOf ? w.styleOf[me] : w.style] || STYLES.saver, sharp = w.level; this.wait = [2.2, .9, .5][sharp] * (.7 + w.rand() * .6);
+      if ((this.wait -= dt) > 0 || this.w.phase !== 'play') return; const w = this.w, me = this.side, p = w[me], d = this.d; this.wait = [2.2, .9, .5][this.lv] * (.7 + w.rand() * .6);
       const worth = f => w.units.reduce((n, u) => n + (f(u) ? UNITS[u.type].cost * u.hp / UNITS[u.type].hp : 0), 0);
       const near = worth(u => u.side !== me && w.far(u) > .55), help = worth(u => u.side === me && w.far(u) < .5) + p.slots.reduce((n, s) => n + (s.on ? s.up ? 22 : 12 : 0), 0) + p.queue.reduce((n, k) => n + UNITS[k].cost, 0);
-      if (near > help * .9 && p.queue.length < 3) { if (near > 30 && w.rand() < .3) { const i = p.slots.findIndex(s => !s.on); if (i >= 0 && w.tower(me, i)) return; } this.buy(); return; }
-      if (!this.goal) { const g = [['army', st.army], ['pig', p.pig < PIG.length && w.t < 240 ? st.pig : 0], ['bday', p.age < BDAY.length ? st.bday * (w[other(me)].age > p.age ? 1.6 : 1) : 0], ['tower', p.slots.some(s => !s.on || !s.up) ? st.tower : 0]]; let r = w.rand() * g.reduce((n, x) => n + x[1], 0); for (const [k, n] of g) if ((r -= n) <= 0) { this.goal = k; break; } this.goal ||= 'army'; }
+      if (near > help * .9 && p.queue.length < 3) { if (near > 30 && w.rand() < .3) { const i = p.slots.findIndex(s => !s.on); if (i >= 0 && w.tower(me, i)) return; } for (let i = 0; i <= (me === 'them' ? w.house / 2 : 0); i++) { const k = this.best(); if (k) w.send(me, k); } return; }
+      const bare = me === 'me' ? ORDER.filter(k => UNITS[k].age <= p.age && !p.stick[k]) : [];
+      if (!this.goal) { const g = [['army', d.army], ['pig', p.pig < PIG.length && w.t < 200 ? d.pig : 0], ['bday', p.age < BDAY.length ? d.bday * (w[other(me)].age > p.age ? 1.6 : 1) : 0], ['tower', p.slots.some(s => !s.on || !s.up) ? d.tower : 0], ['stick', bare.length ? 1.4 : 0]]; let r = w.rand() * g.reduce((n, x) => n + x[1], 0); for (const [k, n] of g) if ((r -= n) <= 0) { this.goal = k; break; } this.goal ||= 'army'; }
       let done = false;
       if (this.goal === 'pig') done = w.pig(me);
-      else if (this.goal === 'bday') { done = w.birthday(me); if (done && me === 'them') { const t = w.offers.three; w.choose(t[Math.floor(w.rand() * 3)]); } else if (done) w.choose(w.offers.three[0]); }
+      else if (this.goal === 'bday') done = w.birthday(me);
+      else if (this.goal === 'stick') { this.want ||= bare[Math.floor(w.rand() * bare.length)]; done = w.sticker(me, this.want, w.rand() < .5 ? 'a' : 'b'); if (done) this.want = null; }
       else if (this.goal === 'tower') { const i = p.slots.findIndex(s => !s.on), j = p.slots.findIndex(s => s.on && !s.up); done = j >= 0 && (i < 0 || w.rand() < .5) ? w.tower(me, j, w.rand() < .5 ? 'lob' : 'long') : i >= 0 && w.tower(me, i); }
-      else if (p.coins >= Math.min(90, st.push + w.t / 9)) { this.group(); done = true; }
+      else if (p.coins >= Math.min(90, d.push + w.t / 9)) { this.group(); done = true; }
       if (done) this.goal = null;
     }
-    best() { // what answers the toys on the road?
-      const w = this.w, p = w[this.side], n = { S: 6, P: 6, R: 6, B: 3, X: 3 }; w.units.forEach(u => { if (u.side !== this.side) n[u.type] += UNITS[u.type].cost; }); w[other(this.side)].queue.forEach(k => { n[k] += UNITS[k].cost; });
-      const all = Object.values(n).reduce((a, b) => a + b, 0), score = {};
-      for (const k of ORDER) { let v = 0; for (const f of ORDER) v += VERSUS[k][f] * n[f] / all; score[k] = Math.max(.15, 1 + 1.3 * v); }
-      // lean toward good answers, never bet everything on one. Sharper siblings lean harder.
-      const can = ORDER.filter(k => UNITS[k].age <= p.age && UNITS[k].cost <= p.coins).map(k => [k, Math.pow(score[k], [0, 1, 2][w.level])]); let r = w.rand() * can.reduce((a, x) => a + x[1], 0);
-      for (const [k, v] of can) if ((r -= v) <= 0) return k; return can.length ? can[0][0] : null;
+    best() { // lean toward what they love and what answers the road. Sharper kids lean harder on answers.
+      const w = this.w, p = w[this.side], n = { S: 6, P: 6, R: 6, B: 3, X: 3 }; w.units.forEach(u => { if (u.side !== this.side) n[u.type] += UNITS[u.type].cost; });
+      const all = Object.values(n).reduce((a, b) => a + b, 0), can = ORDER.filter(k => UNITS[k].age <= p.age && UNITS[k].cost <= p.coins).map(k => { let v = 0; for (const f of ORDER) v += VERSUS[k][f] * n[f] / all; return [k, this.d.likes[k] * Math.pow(Math.max(.15, 1 + 1.3 * v), [0, 1, 1.5][this.lv])]; });
+      let r = w.rand() * can.reduce((a, x) => a + x[1], 0); for (const [k, v] of can) if ((r -= v) <= 0) return k; return can.length ? can[0][0] : null;
     }
-    buy() { const k = this.best(); if (k) this.w.send(this.side, k); }
-    group() { const w = this.w, p = w[this.side]; let left = QUEUE - p.queue.length; const got = []; const c0 = p.coins; while (left-- > 0) { const k = this.best(); if (!k) break; got.push(k); p.coins -= UNITS[k].cost; } p.coins = c0; const rank = { X: 0, R: 1, S: 2, P: 3, B: 4 }; got.sort((a, b) => rank[a] - rank[b]).forEach(k => w.send(this.side, k)); }
+    group() { const w = this.w, p = w[this.side]; let left = w.room(this.side) - p.queue.length; const got = [], c0 = p.coins; while (left-- > 0) { const k = this.best(); if (!k) break; got.push(k); p.coins -= UNITS[k].cost; } p.coins = c0; const rank = { X: 0, R: 1, S: 2, P: 3, B: 4 }; got.sort((a, b) => rank[a] - rank[b]).forEach(k => w.send(this.side, k)); }
   }
 
-  const api = { W, H, HALF, LEN, road, pos, SLOTS, UNITS, ORDER, AGES, BDAY, PIG, PIG_PAY, WALL, WALLS, PITY, TOWER, UPS, GUN, RULES, FORT, QUEUE, SUGAR, BEDTIME, STYLES, World, Sibling, other };
+  /* ---------- a run: six houses up the street ---------- */
+  class Run {
+    constructor(seed = 1) { Object.assign(this, { rnd: seed | 0 || 1, house: 0, step: 'first', rules: [], trophies: [], walls: 3, maxWalls: 3, met: [], world: null, time: 0, chain: 0, choices: [] }); this.choices = draw(this, Object.keys(RULES), 3); }
+    static load(d) { const r = new Run(1); Object.assign(r, d); if (d.world) r.world = World.load(d.world); return r; }
+    save() { return { ...this, world: this.world ? this.world.save() : null }; }
+    first(r) { this.rules.push(r); this.street(); }
+    street() { this.step = 'street'; this.world = null; this.choices = this.house === STREET.length - 1 ? ['sib'] : draw(this, Object.keys(KIDS).filter(k => KIDS[k].from <= this.house && KIDS[k].to >= this.house && !this.met.includes(k)), 2); }
+    fight(kid) { this.met.push(kid); this.step = 'match'; this.world = new World(Math.floor(random(this) * 1e9) + 1, { kid, house: this.house, rules: this.rules, trophies: this.trophies, walls: this.walls, maxWalls: this.maxWalls }); return this.world; }
+    finish() { // the match is over: what now?
+      const w = this.world; this.time += w.t; this.chain = Math.max(this.chain, w.bestChain); this.walls = Math.max(0, w.walls('me')); this.house++;
+      if (w.phase === 'lost') { this.house--; this.step = 'lost'; } else if (w.last) this.step = 'won'; else if (w.phase === 'bed') this.street();
+      else { this.step = 'official'; const had = this.rules.includes(KIDS[w.kid].rule), idea = had ? draw(this, Object.keys(RULES).filter(r => !this.rules.includes(r) && !w.today.includes(r)), 1)[0] : KIDS[w.kid].rule; this.choices = [...new Set([...w.today, idea])]; } // already have theirs? They think of a new one
+    }
+    official(r) { if (r) this.rules.push(r); this.spoils(); }
+    spoils() { this.step = 'spoils'; const hurt = this.walls < this.maxWalls; this.choices = draw(this, Object.keys(TROPHIES).filter(k => !this.trophies.includes(k)), hurt ? 2 : 3); if (hurt) this.choices.push('fix'); }
+    take(t) { if (t === 'fix') this.walls = Math.min(this.maxWalls, this.walls + 2); else { this.trophies.push(t); if (t === 'card') { this.maxWalls++; this.walls++; } } this.street(); }
+  }
+
+  const api = { W, H, HALF, LEN, road, pos, SLOTS, UNITS, ORDER, AGES, BDAY, PIG, PIG_PAY, WALL, PITY, TOWER, UPS, GUN, STICKERS, RULES, TROPHIES, KIDS, STREET, QUEUE, SUGAR, BEDTIME, World, Kid, Run, other };
   if (typeof module !== 'undefined') module.exports = api; else root.HR = api;
 })(typeof window !== 'undefined' ? window : globalThis);
