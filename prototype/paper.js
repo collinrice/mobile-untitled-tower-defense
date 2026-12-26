@@ -44,16 +44,17 @@ window.HRPaper = (() => {
   PIC.coin = (g, w) => g.drawImage(T.coin(Math.ceil(w * D)), 0, 0, w, w);
   PIC.face = (g, w, h, a) => { const [id, mood, cut] = a.split(':'); g.drawImage(T.face(id, mood || 'happy', w * D / 74, cut ? '#ffffff' : ''), 0, 0, w, w * 78 / 74); };
   const FIT = { S: [1.25, 5], P: [1.12, 8], R: [.98, 7], B: [1.12, 7], X: [.62, 6] };
-  PIC.toy = (g, w, h, a) => { const [k, st, s, f] = a.split(':'), z = h / 46, [q, y] = FIT[k]; g.save(); T.show(g, k, s || 'me', st || '', w / 2 - (k === 'B' ? 1 : 0), h / 2 + y * z, q * z, f ? +f : s === 'them' ? Math.PI : 0); g.restore(); };
+  PIC.toy = (g, w, h, a) => { const [k, st, s, f] = a.split(':'), z = h / 46, snug = !st ? 1 : k === 'R' ? .8 : k === 'P' || k === 'B' ? .84 : .94, [q, y] = [FIT[k][0] * snug, FIT[k][1] + (k === 'R' && st ? 3 : k === 'P' && st ? 2 : 0)]; g.save(); T.show(g, k, s || 'me', st || '', w / 2 - (k === 'B' ? 1 : 0), h / 2 + y * z, q * z, f ? +f : s === 'them' ? Math.PI : 0); g.restore(); };
   PIC.shade = (g, w, h, k) => { PIC.toy(g, w, h, k); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#7a4d26'; g.fillRect(0, 0, 9999, 9999); };
-  PIC.tower = (g, w, h, a) => { const [up, s] = a.split(':'), k = h / 74; g.translate(w / 2, h * .74); g.scale(k, k); T.put(g, T.base(s || 'me', up)); g.translate(0, up === 'lob' ? -6 : -14); g.rotate(up === 'lob' ? -.35 : up === 'long' ? .5 : .35); T.put(g, T.head(s || 'me', up)); };
+PIC.tower = (g, w, h, a) => { const [kind, up, s] = a.split(':'), k = Math.min(h / 74, w / 50), a0 = up === 'lob' ? -.35 : up === 'long' ? .5 : .35; g.translate(w / 2, h * .74); T.building(g, s || 'me', kind, up || '', 0, 0, k, a0); };
+  PIC.tier = (g, w, h, i) => { const p = new Pen(g, 5, .7); T.home(p, i === 'x' ? 0 : +i + 1, w / 2, h - 3, h / 62, 'now'); };
   PIC.walls = (g, w, h, a) => { const [n, m] = a.split(',').map(Number), q = Math.min(30, (w - 6) / m), k = Math.min(1.15, h / 42); g.translate(2, h - 9 * k); g.scale(k, k); for (let i = 0; i < m; i++) T.put(g, T.wall('me', 24, i < n ? 0 : 3, i), i * 26, 0); };
   PIC.arrow = (g, w, h) => { const p = new Pen(g, 3, .8); g.lineCap = 'round'; for (const [c, s] of [['#ffffff', 11], ['#e93a2e', 5.4]]) { const o = { raw: true, press: c === '#ffffff' ? 1 : .7 }; p.line([[w * .5, 5], [w * .42, h * .3], [w * .56, h * .55], [w * .5, h - 8]], c, s, o); p.line([[w * .5 - 11, h - 20], [w * .5, h - 7], [w * .5 + 12, h - 19]], c, s, o); } };
-  PIC.street = (g, w, h, a) => { // six homes up the hill, and where you are
-    const [now, won] = a.split(',').map(Number), p = new Pen(g, 12, .6), X = i => 26 + (w - 62) * i / 5 + (i === 5 ? 2 : 0), Y = i => h - 24 - i * h * .055 - (i % 2 ? h * .07 : 0);
-    const path = []; for (let i = 0; i < 6; i++) path.push([X(i) - 14, Y(i) + 13], [X(i) + 12, Y(i) + 13]); path.unshift([-12, h - 6]); path.push([w + 12, Y(5) + 8]); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 23; g.strokeStyle = '#fffdf4'; g.stroke(A.trace(path)); g.lineWidth = 18; g.strokeStyle = '#8f96b4'; g.stroke(A.trace(path)); p.line(path, '#7a81a2', 7, { press: .4, raw: true }); g.setLineDash([7, 9]); g.lineWidth = 2.2; g.strokeStyle = '#ffffff'; g.stroke(A.trace(path)); g.setLineDash([]);
-    const k = Math.min(1, w / 380) * Math.min(1.15, h / 128); for (let i = 0; i < 6; i++) T.home(p, i, X(i), Y(i), k * (i === 5 ? .9 : i === now ? 1.12 : .92), i < now ? 'done' : i === now ? 'now' : 'todo');
-    if (now < 6 && !won) T.show(g, 'S', 'me', '', X(now) - 14, Y(now) + 13, 1.15); };
+  PIC.street = (g, w, h, a) => { const N = window.HR.STREET.length, Z = N - 1; // the homes up the hill, and where you are
+    const [now, won] = a.split(',').map(Number), p = new Pen(g, 12, .6), X = i => 26 + (w - 62) * i / Z + (i === Z ? 2 : 0), Y = i => h - 24 - i * h * .042 - (i % 2 ? h * .07 : 0);
+    const path = []; for (let i = 0; i < N; i++) path.push([X(i) - 14, Y(i) + 13], [X(i) + 12, Y(i) + 13]); path.unshift([-12, h - 6]); path.push([w + 12, Y(Z) + 8]); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 23; g.strokeStyle = '#fffdf4'; g.stroke(A.trace(path)); g.lineWidth = 18; g.strokeStyle = '#8f96b4'; g.stroke(A.trace(path)); p.line(path, '#7a81a2', 7, { press: .4, raw: true }); g.setLineDash([7, 9]); g.lineWidth = 2.2; g.strokeStyle = '#ffffff'; g.stroke(A.trace(path)); g.setLineDash([]);
+    const k = Math.min(1, w / 380) * Math.min(1.15, h / 128); for (let i = 0; i < N; i++) T.home(p, i, X(i), Y(i), k * (i === Z ? .86 : i === now ? .98 : .76), i < now ? 'done' : i === now ? 'now' : 'todo');
+    if (now < N && !won) T.show(g, 'S', 'me', '', X(now) - 14, Y(now) + 13, 1.05); };
 
   /* ---------- whole screens of crayon ---------- */
   const SKY = { day: ['#c3e9fb', ['#9ad6f5', '#b4e1f8', '#8accf0'], '#7ebf47', ['#6fb63f', '#8fcb50', '#5da336']], won: ['#ffe9a8', ['#ffd76a', '#ffc79a', '#ffe08a'], '#7ebf47', ['#6fb63f', '#8fcb50', '#5da336']], lost: ['#cfd0ea', ['#b3b4dc', '#c2c3e6', '#a6a8d4'], '#7a9a86', ['#6a8b78', '#8aa995', '#5f7e6d']], room: ['#ffe3c2', ['#ffd2a2', '#ffdcb6', '#ffc994'], '#d9a878', ['#cf9a66', '#e2b588', '#c48d58']] };
@@ -68,7 +69,7 @@ window.HRPaper = (() => {
   }
   function paintTitle(p, w, h, Y) {
     let k = Math.min(w / 390, h / 640);
-    const g = p.c, cols = ['#e93a2e', ME, '#3f8fe0', '#5fae3f', '#f58fb0']; const hs = .62 * k; for (let i = 0; i < 6; i++) T.home(p, i, w * (.1 + i * .163), Y + 2 - (i % 2) * 5, hs * (i === 5 ? 1 : 1.12), 'todo');
+    const g = p.c, cols = ['#e93a2e', ME, '#3f8fe0', '#5fae3f', '#f58fb0']; const hs = .62 * k; for (let i = 0; i < 8; i++) T.home(p, i, w * (.08 + i * .12), Y + 2 - (i % 2) * 5, hs * (i === 7 ? .8 : .84), 'todo');
     const a = letters('House', 78 * k, { cols, halo: '#ffffff', haloW: 8 * k, drop: 7, weight: 3.1, seed: 2, dpr: Math.min(2, D) }), b = letters('Rules', 78 * k, { cols: ['#3f8fe0', '#5fae3f', '#f58fb0', '#e93a2e', ME], halo: '#ffffff', haloW: 8 * k, drop: 7, weight: 3.1, seed: 5, dpr: Math.min(2, D) }), top = Math.max(h * .05, (Y - 210 * k) * .42);
     for (const [l, y, t] of [[a, top, -.045], [b, top + 92 * k, .02]]) { g.save(); g.translate(w / 2 - (t < 0 ? 10 * k : -6), y + l.h / 2); g.rotate(t); g.drawImage(l, -l.w / 2, -l.h / 2, l.w, l.h); g.restore(); }
     k *= 1.32; const y = Y + 66 * k; for (const s of ['me', 'them']) { const m = s === 'me', x = m ? 6 : w - 6 - 66 * k; for (let i = 0; i < 2; i++) T.put(g, T.wall(s, 32, m ? 0 : i ? 1 : 0, i), x + i * 33 * k, y, k * 1.05); T.put(g, T.flag(s, m ? 5 : 8), m ? x + 40 * k : x + 8 * k, y - 20 * k, k); }

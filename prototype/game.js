@@ -2,16 +2,20 @@
 // Pictures come ready-made from toys.js and paper.js; a frame here only moves them around.
 {
   const G = window.HR, A = window.HRArt, T = window.HRToys, P = window.HRPaper, $ = id => document.getElementById(id);
-  const { UNITS, ORDER, AGES, PIG, TOWER, UPS, RULES, TROPHIES, STICKERS, KIDS, STREET, SLOTS, GUN, WALL, SUGAR, BEDTIME, pos } = G;
+  const { UNITS, ORDER, AGES, PIG, BUILD, RULES, TROPHIES, BAGS, TIERS, DEEDS, STICKERS, KIDS, STREET, SLOTS, GUN, WALL, SUGAR, pos } = G;
   const { INK, ME, MED, THEM, THEMD, mk, letters } = A, { cr, pic, dress, calm } = P;
   const cv = $('cv'), g = cv.getContext('2d'), sheet = $('sheet'), inner = $('inner');
-  let run = null, w = null, kid = null, playing = false, waiting = true, sel = -1, mode = 'toys', stickToy = 'S', shown = '';
+  let run = null, w = null, kid = null, playing = false, waiting = true, sel = -1, mode = 'toys', stickToy = 'S', plotKind = 'dart', shown = '';
+  const stk = (side, t) => (w[side].stick[t] || []).join('+'), N = STREET.length;
 
   /* ---------- saving: the whole run, every couple of seconds ---------- */
-  const KEY = 'house-rules-proto-4', TIPS = 'house-rules-tips';
+  const KEY = 'house-rules-run-5', CHEST = 'house-rules-chest', TIPS = 'house-rules-tips';
   const save = () => { try { if (run && (run.step === 'won' || run.step === 'lost')) localStorage.removeItem(KEY); else if (run) localStorage.setItem(KEY, JSON.stringify(run.save())); } catch {} };
   const wipe = () => { try { localStorage.removeItem(KEY); } catch {} };
   const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.rules.every(r => RULES[r]) ? G.Run.load(d) : null; } catch { return null; } };
+  // the toy chest: what you have unlocked, for good
+  let meta = G.chest(), news = [], pack = { bag: 'school', tier: 0 }; try { const d = JSON.parse(localStorage.getItem(CHEST)); if (d && Array.isArray(d.done)) { meta = { ...meta, ...d }; pack = { ...pack, ...d.pack }; } } catch {}
+  const saveMeta = () => { try { localStorage.setItem(CHEST, JSON.stringify({ ...meta, pack })); } catch {} };
   let tips = {}; try { tips = JSON.parse(localStorage.getItem(TIPS)) || {}; } catch {}
   const learned = k => { if (tips[k]) return; tips[k] = 1; try { localStorage.setItem(TIPS, JSON.stringify(tips)); } catch {} };
 
@@ -21,7 +25,7 @@
     const b = $('stage').getBoundingClientRect(); dpr = Math.min(2.5, devicePixelRatio || 1); VW = b.width; VH = b.height; if (!VW || !VH) return;
     cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr); sc = Math.min(VW / G.W, VH / G.H); ox = (VW - G.W * sc) / 2; oy = (VH - G.H * sc) / 2; $('app').scrollTop = 0; T.reset(Math.min(4.2, sc * dpr * 1.12)); warm();
     const c = $('coins').getBoundingClientRect(); purseAt = [(c.left + 14 - b.left - ox) / sc, (c.top + 16 - b.top - oy) / sc];
-    const i = $('info'); i.style.left = '6px'; i.style.width = Math.round(ox + 160 * sc - 10) + 'px'; i.style.top = Math.round(oy + 396 * sc) + 'px'; i.style.height = Math.round(VH - oy - 396 * sc - 6) + 'px';
+    const i = $('info'); i.style.left = '6px'; i.style.width = Math.round(ox + 118 * sc - 10) + 'px'; i.style.top = Math.round(oy + 396 * sc) + 'px'; i.style.height = Math.round(VH - oy - 396 * sc - 6) + 'px';
     if (run && run.world) { paintYard(); notes(); } $('hudc').v = ''; dress($('app')); if (sheet.classList.contains('full')) back(); draw(1, 0); live();
   }
   // sprites are drawn while you are reading a menu, so nothing has to be drawn in the middle of a fight
@@ -51,12 +55,12 @@
   /* ---------- your rules, taped to the playmat ---------- */
   let taped = [];
   function notes() {
-    if (!w || !VW) return; const r = w.me.rules, few = r.length <= 4, W = few ? 126 : 49, H = few ? 50 : 52, per = few ? 2 : 5, gap = few ? 7 : 4;
+    if (!w || !VW) return; const r = w.me.rules, few = r.length <= 4, tiny = r.length > 10, W = few ? 126 : tiny ? 41 : 49, H = few ? 50 : tiny ? 46 : 52, per = few ? 2 : tiny ? 6 : 5, gap = few ? 7 : 4;
     taped = r.map((id, i) => { const low = i >= per, k = i % per, x = low ? 357 - (k + 1) * W - k * gap : 4 + k * (W + gap), y = low ? 277 : 144; return { id, x, y, W, H, lit: 0, art: note(id, W, H, few, i, '#fffdf6'), glow: note(id, W, H, few, i, '#ffe35c') }; });
   }
   function note(id, W, H, few, i, col) {
     const today = w.today.includes(id); return A.sprite([-6, -8, W + 12, H + 16], sc * dpr, 40 + i, p => { p.c.translate(W / 2, H / 2); p.c.rotate((i % 2 ? .022 : -.028)); p.c.translate(-W / 2, -H / 2); p.cut(A.B(0, 0, W, H, 2), col, { shadow: 2.5 }); p.tape(W / 2, 0, 26, 8, .05, today ? '#a9dcff' : '#ffe38a');
-      const z = few ? 35 : 41, q = T.icon(id, Math.ceil(z * sc * dpr)); p.c.drawImage(q, few ? 6 : (W - z) / 2, few ? 9 : 7, z, z * 46 / 44); if (few) { const l = letters(RULES[id].name, 9.6 * sc, { max: 78 * sc, align: 'left', weight: 2.7 }); p.c.drawImage(l, 45, (H + 5 - l.h / sc) / 2, l.w / sc, l.h / sc); } });
+      const z = few ? 35 : W - 8, q = T.icon(id, Math.ceil(z * sc * dpr)); p.c.drawImage(q, few ? 6 : (W - z) / 2, few ? 9 : 7, z, z * 46 / 44); if (few) { const l = letters(RULES[id].name, 9.6 * sc, { max: 78 * sc, align: 'left', weight: 2.7 }); p.c.drawImage(l, 45, (H + 5 - l.h / sc) / 2, l.w / sc, l.h / sc); } });
   }
   const light = r => { const n = taped.find(q => q.id === r); if (n) n.lit = 260; };
 
@@ -69,29 +73,30 @@
     if (playing && !held() && w.phase === 'play') { acc += d; while (acc >= DT && w.phase === 'play') { acc -= DT; w.tick(DT); if (w.phase === 'play') kid.think(DT); drain(); } if (w.phase !== 'play' && w.phase !== 'pick') ended(); }
     if ((since += ms) > 2000) { since = 0; save(); }
     if ((blink -= ms) <= 0) { blink = 120; live(); } if (first) first.style.setProperty('--p', w.me.prog);
-    shake *= Math.pow(.986, ms); hit.me -= ms; hit.them -= ms;
+    shake *= Math.pow(.982, ms); hit.me -= ms; hit.them -= ms;
     if (!sheet.classList.contains('full')) draw(Math.min(1, acc / DT), held() || stop > 0 ? 0 : ms, ms); // a full screen covers the board
   }
   const held = () => waiting || sel >= 0 || mode !== 'toys' || popped || sheet.classList.contains('low'); // the game waits while you read or choose
   function draw(a, ms, real = 0) {
     if (!yard || !w) return; g.setTransform(1, 0, 0, 1, 0, 0);
-    const q0 = () => calm || shake < .3 ? 0 : (Math.random() - .5) * shake * dpr, jx = q0(), jy = q0();
-    g.clearRect(0, 0, cv.width, cv.height); const nudge = jx || jy ? `translate(${jx / dpr}px,${jy / dpr}px) scale(1.03)` : ''; if (nudge !== nudged) yard.style.transform = nudged = nudge; if (w.awake) { g.fillStyle = '#1b1c5c70'; g.fillRect(0, 0, cv.width, cv.height); } view(g); g.translate(jx / dpr / sc, jy / dpr / sc);
+    const q0 = () => calm || shake < .3 ? 0 : (Math.random() - .5) * Math.min(5, shake) * dpr, jx = q0(), jy = q0();
+    g.clearRect(0, 0, cv.width, cv.height); const nudge = jx || jy ? `translate(${jx / dpr}px,${jy / dpr}px)` : ''; if (nudge !== nudged) yard.style.transform = nudged = nudge; if (w.awake) { g.fillStyle = '#1b1c5c70'; g.fillRect(0, 0, cv.width, cv.height); } view(g); g.translate(jx / dpr / sc, jy / dpr / sc);
     for (const n of taped) { n.lit -= real; const k = n.lit > 0 && !calm ? 1 + Math.sin(Math.min(1, n.lit / 260) * Math.PI) * .07 : 1; put(g, n.lit > 0 ? n.glow : n.art, n.x - n.W * (k - 1) / 2, n.y - n.H * (k - 1) / 2, k); }
     fort('them'); theirSide(); slots('them', ms); if (sel < 0) slots('me', ms);
     w.parts.forEach(p => { const q = pos(p.s, p.l); put(g, T.fx('cog'), q.x, q.y + (calm ? 0 : Math.sin(clock / 160 + p.s) * 1.5), 1.1); });
+    w.peels.forEach(p => { const q = pos(p.s, p.l); put(g, T.fx('peel'), q.x, q.y, .95); });
     const list = w.units.map(u => { const s = u.ps + (u.s - u.ps) * a, l = u.pl + (u.l - u.pl) * a; return { u, q: pos(s, l) }; }).sort((p, q) => p.q.y - q.q.y);
     for (const { u, q } of list) {
       u.hopv = (u.hopv || 0) + ((u.go ? 1 : 0) - (u.hopv || 0)) * Math.min(1, ms / 90); u.hop += ms / 1000 * (u.wild > 0 ? 19 : 12) * (u.go ? 1 : 0); u.lunge = Math.max(0, (u.lunge || 0) - ms / 170); u.flash = (u.flash || 0) - ms; u.squash = (u.squash || 0) * Math.pow(.985, ms); u.born = Math.min(1, (u.born || 0) + ms / 160);
-      const dir = u.side === 'me' ? -1 : 1, t = u.type, st = w[u.side].stick[t] || '', jab = Math.sin(u.lunge * Math.PI) * (UNITS[t].dart ? -3 : 8), fly = u.toss ? Math.sin(Math.min(1, (u.air || 0) / .5) * Math.PI) : 0;
+      const dir = u.side === 'me' ? -1 : 1, t = u.type, st = stk(u.side, t), jab = Math.sin(u.lunge * Math.PI) * (UNITS[t].dart ? -3 : 8), fly = u.toss ? Math.sin(Math.min(1, (u.air || 0) / .5) * Math.PI) : 0;
       const x = q.x + (u.ax || q.dx * dir) * jab, y = q.y + (u.ay || q.dy * dir) * jab, big = t === 'X' ? 1 : u.size, r = UNITS[t].r, k = big * (.4 + .6 * u.born) * (t === 'R' ? .9 : t === 'S' || t === 'P' ? 1.06 : 1), n = frameOf(u.id);
       g.fillStyle = '#1d163344'; g.beginPath(); g.ellipse(x, y + r * .9, r * 1.12 * k, r * .42 * k, 0, 0, 7); g.fill();
       if (u.slow > 0) put(g, T.fx('goo'), x, y + r * .8, r / 9); if (u.wild > 0) { g.save(); g.translate(x, y - 3); g.rotate(clock / 260); put(g, T.fx('wild'), 0, 0, (r * big + 9) / 20); g.restore(); }
-      const hot = u.age > 31 && w.on(u.side, 'fuse') && Math.sin(clock / 45) > 0, white = u.flash > 0 || hot, up = Math.abs(Math.sin(u.hop)) * (t === 'B' ? .8 : 3.6) * u.hopv + fly * 34, tilt = (t === 'B' ? 0 : Math.sin(u.hop) * .13 * u.hopv) + fly * 4, shield = st === 'shield' && !u.shield ? '' : st;
+      const hot = u.age > 31 && w.on(u.side, 'fuse') && Math.sin(clock / 45) > 0, white = u.flash > 0 || hot, up = Math.abs(Math.sin(u.hop)) * (t === 'B' ? .8 : 3.6) * u.hopv + fly * 34, tilt = (t === 'B' ? 0 : Math.sin(u.hop) * .13 * u.hopv) + fly * 4, worn = st.includes('shield') && !u.shield ? st.split('+').filter(q => q !== 'shield').join('+') : st, wear = T.body(t, worn);
       g.save(); g.translate(x, y + r * .8 * k); g.translate(0, -up); g.scale((1 + u.squash * .4) * k, (1 - u.squash * .4) * k); g.translate(0, -r * .8);
       if (t === 'B') { if (Math.abs(q.dx) > .25) u.turn = q.dx * dir > 0 ? 1 : -1; u.turn ||= dir; g.scale(u.turn, 1); g.rotate(q.dy * dir * .5 + tilt); } else g.rotate(tilt);
       if (t === 'P') { g.save(); g.translate(0, -2); g.rotate(u.aim !== undefined ? u.aim : Math.atan2(q.dx * dir, -q.dy * dir)); put(g, white ? T.white('barrel', u.side, st) : T.toy('barrel', u.side, st, n)); g.restore(); }
-      put(g, white ? T.white(t, u.side, t === 'P' ? '' : shield) : T.toy(t, u.side, t === 'P' ? '' : shield, n)); g.restore();
+      put(g, white ? T.white(t, u.side, wear) : T.toy(t, u.side, wear, n)); if (u.paint) put(g, T.fx('coat'), 0, t === 'X' ? -4 : -3, r / 9); g.restore();
       if (u.hp < u.max) { const W = r * 1.9 * big + 2, yy = y - (t === 'X' ? 45 : t === 'R' ? 34 : t === 'B' ? 26 : 23) * k - 3; g.fillStyle = INK; g.fillRect(x - W / 2 - 1, yy - 1, W + 2, 5.4); g.fillStyle = u.side === 'me' ? '#ffe14a' : '#ff8a78'; g.fillRect(x - W / 2, yy, W * Math.max(0, u.hp / u.max), 3.4); }
     }
     w.flung.forEach(o => { const q = pos(o.s, o.l); g.save(); g.translate(q.x, q.y - 6); g.rotate(clock / 45); put(g, T.toy(o.type, o.side), 0, 0, o.size); g.restore(); });
@@ -99,11 +104,13 @@
     w.lobs.forEach(b => { const t = b.t / b.d, x = b.x + (b.to.x - b.x) * t, y = b.y - 18 + (b.to.y - b.y + 18) * t, h = Math.sin(t * Math.PI) * 40; g.fillStyle = '#1d163333'; g.beginPath(); g.ellipse(x, y + 5, 7, 3, 0, 0, 7); g.fill(); g.save(); g.translate(x, y - h); g.rotate(clock / 90); put(g, T.fx(b.side === 'me' ? 'ball' : 'ballT'), 0, 0, .95); g.restore(); });
     effects(ms, real);
     if (playing && held() && w.t > 0 && !sheet.classList.contains('low')) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1d163338'; g.fillRect(0, 0, cv.width, cv.height); view(g); if (waiting && sel < 0) { label('Paused', 180, 210, 26); label('Tap to carry on', 180, 244, 13); } }
-    if (sel >= 0) { const [x, y] = SLOTS.me[sel], p = w.me.slots[sel]; g.fillStyle = '#ffffff2e'; g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.setLineDash([9, 8]); g.lineDashOffset = calm ? 0 : -clock / 50; g.beginPath(); g.arc(x, y, GUN[p.up].range, 0, 7); g.fill(); g.stroke(); g.setLineDash([]); slots('me', ms); put(g, T.fx('ringMe'), x, y - 4, .58); }
+    if (sel >= 0) { const [x, y] = SLOTS.me[sel], p = w.me.slots[sel], gun = p.on ? p.kind === 'dart' : plotKind === 'dart'; g.fillStyle = '#ffffff2e'; g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.setLineDash([9, 8]); g.lineDashOffset = calm ? 0 : -clock / 50; g.beginPath(); g.arc(x, y, gun ? GUN[p.up].range * (w.on('me', 'longarm') ? 1.8 : 1) : 29, 0, 7); g.fill(); g.stroke(); g.setLineDash([]); slots('me', ms); put(g, T.fx('ringMe'), x, y - 4, .58); }
   }
+  const cheapest = () => w.me.free ? 0 : Math.min(...w.kinds().map(k => BUILD[k].cost));
   function slots(side, ms) {
     w[side].slots.forEach((p, i) => { const [x, y] = SLOTS[side][i], id = side + i; if (faces['p' + id]) faces['p' + id] = Math.max(0, faces['p' + id] - ms / 180); const f = faces['p' + id] || 0;
-      if (!p.on) { const can = side === 'me' && w.me.coins >= TOWER.cost; return put(g, spot(side, can ? 1 : 0), x, y, can && !calm ? 1 + Math.sin(clock / 260) * .035 : 1); }
+      if (!p.on) { const can = side === 'me' && w.me.coins >= cheapest(); return put(g, spot(side, can ? 1 : 0), x, y, can && !calm ? 1 + Math.sin(clock / 260) * .035 : 1); }
+      if (p.kind !== 'dart') { const k = .82 + f * .16; g.fillStyle = '#1d163344'; g.beginPath(); g.ellipse(x, y + 13, 21, 6, 0, 0, 7); g.fill(); put(g, T.shed(side, p.kind, p.up), x, y, k); if (p.kind !== 'lemon' && !w.awake) { const q = p.kind === 'shop' ? p.n % 1 : p.n / 3; g.fillStyle = INK; g.fillRect(x - 15, y + 17, 30, 5); g.fillStyle = p.kind === 'shop' ? '#7fd05f' : '#58b6ee'; g.fillRect(x - 14, y + 18, 28 * Math.min(1, q), 3); } if (w.awake) label('Zzz', x + 14, y - 32, 8); return; }
       const k = .92 + f * .16, a = p.up === 'lob' ? (side === 'me' ? -.5 : .5) + (side === 'me' ? 1 : -1) * f * 1.5 : faces[id] ?? (side === 'me' ? 0 : Math.PI); g.fillStyle = '#1d163344'; g.beginPath(); g.ellipse(x, y + 15, 19, 6, 0, 0, 7); g.fill();
       put(g, T.base(side, p.up), x, y, k); g.save(); g.translate(x, y - (p.up === 'lob' ? 6 : 14) * k); g.rotate(a); put(g, T.head(side, p.up), 0, (p.up === 'lob' ? 0 : f * 4), k); g.restore(); if (w.awake) label('Zzz', x + 14, y - 32 + Math.sin(clock / 400) * 3, 8); });
   }
@@ -134,29 +141,35 @@
       else if (e.k === 'bounce') { const p = at(e.a), q = at(e.o); fx.push({ k: 'dart', x: p.x, y: p.y, tx: q.x, ty: q.y, t: 0, d: 90, id: 'dart' }); pop('pow2', p.x, p.y, .3, 120); }
       else if (e.k === 'beam') { const [x, y] = SLOTS[e.side][e.i], id = e.side + e.i; faces[id] = Math.atan2(e.x2 - x, -(e.y2 - y)); faces['p' + id] = 1; fx.push({ k: 'beam', x, y: y - 14, tx: e.x2, ty: e.y2, t: 0, d: 200, col: shade(e.side) }); }
       else if (e.k === 'lob') faces['p' + e.side + e.i] = 1;
-      else if (e.k === 'blast') { pop('puff', e.x, e.y - 3, e.r / 17, 260, 0); fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, d: 240 }); shake = Math.max(shake, 2); }
-      else if (e.k === 'boom') { const q = pos(e.s, e.l); pop('boom', q.x, q.y - 3, e.r / 56, e.r > 40 ? 300 : 230); fx.push({ k: 'ring', x: q.x, y: q.y, r: e.r + 4, t: 0, d: 280 }); shake = Math.max(shake, 3); }
+      else if (e.k === 'blast') { pop('puff', e.x, e.y - 3, e.r / 17, 260, 0); fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, d: 240 }); }
+      else if (e.k === 'boom') { const q = pos(e.s, e.l); pop('boom', q.x, q.y - 3, e.r / 56, e.r > 40 ? 300 : 230); fx.push({ k: 'ring', x: q.x, y: q.y, r: e.r + 4, t: 0, d: 280 }); }
       else if (e.k === 'hit') { e.u.flash = 70; e.u.squash = e.plink ? .2 : .7; if (!e.plink && pows++ < 5) { const q = at(e.u); pop(e.dmg >= 4 ? 'pow' : 'pow2', q.x + (Math.random() - .5) * 8, q.y - UNITS[e.u.type].r * .6, Math.min(1.1, .3 + e.dmg * .055), 130); } }
       else if (e.k === 'bowl') e.u.squash = 1;
       else if (e.k === 'block') { e.u.squash = .5; const q = at(e.u); fx.push({ k: 'pop', sp: T.fx('shield'), x: q.x, y: q.y - 12, z: 1, d: 240, t: 0, a: 0 }); }
+      else if (e.k === 'sip') { const [x, y] = SLOTS[e.side][e.i]; faces['p' + e.side + e.i] = .7; if (e.side === 'me' && fx.length < 260) fx.push({ k: 'coin', x, y: y - 18, tx: purseAt[0], ty: purseAt[1], t: 0, d: 480 }); }
+      else if (e.k === 'paint') { const q = at(e.u); faces['p' + e.side + e.i] = .7; pop('splat', q.x, q.y - 4, .5, 200); e.u.squash = -.4; }
+      else if (e.k === 'splat') { const q = at(e.u); e.u.squash = .5; pop('splat', q.x, q.y - 4, .85, 260); }
+      else if (e.k === 'wet') { const q = pos(e.s, e.l); pop('splat', q.x, q.y - 3, 1.15, 220); }
+      else if (e.k === 'made') { const [x, y] = SLOTS[e.side][e.i]; faces['p' + e.side + e.i] = 1; pop('puff', x, y - 6, 1, 240, 0); }
+      else if (e.k === 'slip') { text('Whoops!', at(e.u)); e.u.squash = 1; }
       else if (e.k === 'heal') { const q = at(e.u); if (fx.length < 200) fx.push({ k: 'pop', sp: T.fx('heart'), x: q.x, y: q.y - 18, z: 1, d: 420, t: 0, a: 0 }); }
-      else if (e.k === 'roar') { const q = at(e.u); fx.push({ k: 'ring', x: q.x, y: q.y, r: 78, t: 0, d: 380, id: e.u.side === 'me' ? 'ringMe' : 'ringT' }); shake = Math.max(shake, 4); text('Roar!', { x: q.x, y: q.y - 22 }); }
+      else if (e.k === 'roar') { const q = at(e.u); fx.push({ k: 'ring', x: q.x, y: q.y, r: 78, t: 0, d: 380, id: e.u.side === 'me' ? 'ringMe' : 'ringT' }); text('Roar!', { x: q.x, y: q.y - 22 }); }
       else if (e.k === 'mend') text('Mended!', { x: fortX[e.side], y: e.side === 'me' ? G.H - 26 : 74 });
       else if (e.k === 'sticker') { w.units.forEach(u => { if (u.side === e.side && u.type === e.type) { u.squash = -.9; u.flash = 120; } }); }
       else if (e.k === 'fix') text('Fixed!', at(e.u));
       else if (e.k === 'grow') { e.u.squash = -.9; text('Bigger!', at(e.u)); }
       else if (e.k === 'break') {
-        const q = at(e.u), t = e.u.type, big = t === 'X' ? 26 : t === 'R' || t === 'B' ? 9 : 4; bits(q.x, q.y, shade(e.u.side), big, t === 'X' ? 6 : 4); shake = Math.max(shake, big > 6 ? 4 : 1.4); if (t === 'X') { stop = 150; pop('pow', q.x, q.y - 10, 2, 260); }
-        if (!calm && fx.length < 220 && t !== 'B') [0, 1].map(i => T.half(t, e.u.side, t === 'P' ? '' : w[e.u.side].stick[t] || '', i)).forEach((sp, i) => fx.push({ k: 'half', sp, x: q.x, y: q.y, vx: (i ? 1 : -1) * (.03 + Math.random() * .05), vy: -.11 - Math.random() * .06, va: (i ? 1 : -1) * .005, z: (t === 'X' ? 1 : e.u.size) * .95, t: 0, d: 460 }));
+        const q = at(e.u), t = e.u.type, big = t === 'X' ? 26 : t === 'R' || t === 'B' ? 9 : 4; bits(q.x, q.y, shade(e.u.side), big, t === 'X' ? 6 : 4); if (t === 'X' && !e.u.cub) { shake = Math.max(shake, 1.6); stop = 150; pop('pow', q.x, q.y - 10, 2, 260); }
+        if (!calm && fx.length < 220 && t !== 'B') [0, 1].map(i => T.half(t, e.u.side, T.body(t, stk(e.u.side, t)), i)).forEach((sp, i) => fx.push({ k: 'half', sp, x: q.x, y: q.y, vx: (i ? 1 : -1) * (.03 + Math.random() * .05), vy: -.11 - Math.random() * .06, va: (i ? 1 : -1) * .005, z: (t === 'X' ? 1 : e.u.size) * .95, t: 0, d: 460 }));
         if (e.chain < 8) chainNext = 8; if (e.chain >= chainNext) { shout('Chain ' + e.chain + '!', ME, q.y < 236 ? 300 : 168); chainNext = e.chain * 2; slow = 260; } }
       else if (e.k === 'coin') { const q = pos(e.s, e.l); if (fx.length < 260) for (let i = 0; i < Math.min(4, e.n); i++) fx.push({ k: 'coin', x: q.x, y: q.y, tx: purseAt[0], ty: purseAt[1], t: -i * 50, d: 480 }); }
-      else if (e.k === 'ram') { hit[e.side] = 110; shake = Math.max(shake, e.side === 'me' ? 5 : 3); const x = fortX[e.side] + (Math.random() - .5) * 50, y = fortY[e.side] - 8; bits(x, y, '#cd9a62', 5, 5); pop('pow', x, y, Math.min(1.5, .5 + e.dmg * .03), 150); if (e.side === 'me') mood = ['happy', 0]; else if (mood[0] !== 'cry' || clock > mood[1]) mood = ['mad', clock + 900]; if (e.u.type === 'X') stop = 60; }
-      else if (e.k === 'tantrum') { const mine = e.side === 'me'; shake = 14; stop = 120; fx.push({ k: 'ring', x: fortX[e.side], y: fortY[e.side], r: 330, t: 0, d: 520, id: mine ? 'ringMe' : 'ringT' }); bits(fortX[e.side], fortY[e.side] - 8, '#cd9a62', 30, 8); if (!mine) mood = ['cry', clock + 2600]; shout(mine ? 'Wall down!' : 'Wall smashed!', mine ? THEM : ME); say(mine ? 'Tantrum! They went flying, and you got ' + G.PITY + ' coins.' : KIDS[w.kid].name.replace('Your big', 'Your') + (w.kid === 'twins' ? ' have ' : ' has ') + e.left + (e.left === 1 ? ' wall' : ' walls') + ' left.', 5); }
+      else if (e.k === 'ram') { hit[e.side] = 110; if (e.side === 'me') shake = Math.max(shake, 1.5); const x = fortX[e.side] + (Math.random() - .5) * 50, y = fortY[e.side] - 8; bits(x, y, '#cd9a62', 5, 5); pop('pow', x, y, Math.min(1.5, .5 + e.dmg * .03), 150); if (e.side === 'me') mood = ['happy', 0]; else if (mood[0] !== 'cry' || clock > mood[1]) mood = ['mad', clock + 900]; if (e.u.type === 'X') stop = 60; }
+      else if (e.k === 'tantrum') { const mine = e.side === 'me'; shake = 5; stop = 120; fx.push({ k: 'ring', x: fortX[e.side], y: fortY[e.side], r: 330, t: 0, d: 520, id: mine ? 'ringMe' : 'ringT' }); bits(fortX[e.side], fortY[e.side] - 8, '#cd9a62', 30, 8); if (!mine) mood = ['cry', clock + 2600]; shout(mine ? 'Wall down!' : 'Wall smashed!', mine ? THEM : ME); say(mine ? 'Tantrum! You get ' + G.PITY + ' coins.' : KIDS[w.kid].name.replace('Your big', 'Your') + (w.kid === 'twins' ? ' have ' : ' has ') + e.left + (e.left === 1 ? ' wall' : ' walls') + ' left.', 5); }
       else if (e.k === 'built') { const [x, y] = SLOTS[e.side][e.i]; faces['p' + e.side + e.i] = 1; pop('puff', x, y, 1.5, 300, 0); bits(x, y, '#cd9a62', 8, 5); }
       else if (e.k === 'spawn') e.u.born = 0;
       else if (e.k === 'rule') { if (e.side === 'me') light(e.r); }
-      else if (e.k === 'birthday' && e.side === 'them') { const k = ORDER.find(k => UNITS[k].age === e.age); say(KIDS[w.kid].name.replace('Your big', 'Your') + ' turned ' + AGES[e.age] + '. Here come ' + UNITS[k].name + 's!', 5); }
-      else if (e.k === 'sugar') { shout('Sugar rush!', '#ff7fae'); say('More coins. Forts take double damage.' + (w.last ? '' : ' Bed is 5:30.'), 6); }
+      else if (e.k === 'birthday' && e.side === 'them') { const k = ORDER.find(k => UNITS[k].age === e.age); say(KIDS[w.kid].name.replace('Your big s', 'S') + ' turned ' + AGES[e.age] + '. ' + UNITS[k].name + 's!', 5); }
+      else if (e.k === 'sugar') { shout('Sugar rush!', '#ff7fae'); say('More coins. Forts break twice as fast.', 6); }
       else if (e.k === 'awake') { shout('Past bedtime!', '#8fb4ff'); say('Towers are asleep. Finish this!', 8); }
     }
     w.events.length = 0;
@@ -169,11 +182,11 @@
   const shut = () => { sel = -1; mode = 'toys'; panel(); };
   cv.addEventListener('pointerup', e => {
     if (!ok()) return; const paused = waiting && w.t > 0; wake(); const b = cv.getBoundingClientRect(), x = (e.clientX - b.left - ox) / sc, y = (e.clientY - b.top - oy) / sc;
-    const s = SLOTS.me.findIndex(p => Math.hypot(p[0] - x, p[1] - 6 - y) < 30); if (s >= 0) { sel = sel === s ? -1 : s; mode = 'toys'; learned('tower'); return panel(); }
+    const s = SLOTS.me.findIndex(p => Math.hypot(p[0] - x, p[1] - 6 - y) < 30); if (s >= 0) { sel = sel === s ? -1 : s; mode = 'toys'; learned('tower'); if (sel >= 0) { const s = w.me.slots[sel]; if (!s.on && !w.kinds().includes(plotKind)) plotKind = 'dart'; } return panel(); }
     if (sel >= 0 || mode !== 'toys') return shut(); if (paused) return;
     const n = taped.find(q => x > q.x - 3 && x < q.x + q.W + 3 && y > q.y - 4 && y < q.y + q.H + 4); if (n) return peep('icon', n.id, RULES[n.id].name, RULES[n.id].text, w.today.includes(n.id) ? 'Until this match ends' : 'Yours for the whole run');
     if (x > 296 && y < 84) return peepKid();
-    const them = SLOTS.them.findIndex((p, i) => w.them.slots[i].on && Math.hypot(p[0] - x, p[1] - y) < 28); if (them >= 0) { const u = w.them.slots[them].up; peep('tower', u + ':them', u ? UPS[u].name : TOWER.name, u ? UPS[u].text : 'Shoots the toy closest to their fort.', 'Their tower'); }
+    const them = SLOTS.them.findIndex((p, i) => w.them.slots[i].on && Math.hypot(p[0] - x, p[1] - y) < 28); if (them >= 0) { const q = w.them.slots[them], b = BUILD[q.kind], u = q.up ? b.ups[q.up] : b; peep('tower', q.kind + ':' + q.up + ':them', u.name, u.text.replace('your fort', 'their fort').replace('toy of yours', 'toy of theirs'), 'Theirs'); }
   });
   document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchstart', () => {}, { passive: true }); // lets :active work on iOS
   // Buttons act on finger-up: a click can be dropped if the phone hitches mid-tap. Click stays for keyboards.
@@ -182,45 +195,51 @@
 
   /* ---------- a note held up in front of you ---------- */
   let popped = false;
-  function peep(kind, arg, name, text, foot = '', z = 84) { popped = true; const p = $('pop'); p.innerHTML = `<div data-skin="note">${pic(kind, z, z, arg)}${cr(name, 21, 'data-align="center"')}<span>${text}</span>${foot ? `<small>${foot}</small>` : ''}</div>`; p.className = 'up'; dress(p); }
-  function peepKid() { const k = KIDS[w.kid], st = Object.entries(w.them.stick).filter(([q]) => k.stick[q] || UNITS[q].age <= w.them.age); peep('face', w.kid, k.name, k.text, st.length ? 'Stickers: ' + st.map(([q, id]) => UNITS[q].name + ' ' + [STICKERS[q].a, STICKERS[q].b].find(x => x.id === id).name.toLowerCase()).join(', ') : '', 110); }
-  press($('pop'), () => { popped = false; $('pop').className = ''; });
+  let popNext = null; function peep(kind, arg, name, text, foot = '', z = 84, art = '') { popped = true; const p = $('pop'); p.innerHTML = `<div data-skin="note">${art || pic(kind, z, z, arg)}${cr(name, 21, 'data-align="center"')}<span>${text}</span>${foot ? `<small>${foot}</small>` : ''}</div>`; p.className = 'up'; dress(p); }
+  function peepKid() { const k = KIDS[w.kid], st = Object.entries(w.them.stick).filter(([q]) => k.stick[q] || UNITS[q].age <= w.them.age); peep('face', w.kid, k.name, k.text, st.length ? 'Stickers: ' + st.map(([q, id]) => UNITS[q].name + ' ' + id.map(x => STICKERS[q].all[x].name.toLowerCase()).join(' and ')).join(', ') : '', 110); }
+  press($('pop'), () => { if (popNext) return popNext(); popped = false; $('pop').className = ''; });
 
   /* ---------- the toy box: coins, your line, and everything you can buy ---------- */
   let hintT = 0, first = null, qv = ''; const say = (t, sec = 4) => { const i = $('info'); if (!t) { hintT = 0; return i.classList.add('off'); } i.lastChild && i.lastChild.nodeType === 3 ? i.lastChild.data = t : i.append(t); i.classList.remove('off'); hintT = clock + sec * 1000; };
   const btn = (html, cls, skin, f, label) => { const b = document.createElement('button'); b.className = 'tap ' + cls; b.dataset.skin = skin; b.innerHTML = html; if (label) b.setAttribute('aria-label', label); press(b, () => { if (ok()) { wake(); f(b); } }); return b; };
   const price = c => `<div class="price">${pic('coin', 17, 17)}${c}</div>`, short = (b, c) => { wiggle(b); say(Math.ceil(c - w.me.coins) + ' more coins needed.', 2); };
   const bought = () => { waiting = false; sel = -1; mode = 'toys'; drain(); panel(); save(); };
-  const stickerOf = k => w.me.stick[k] && [STICKERS[k].a, STICKERS[k].b].find(x => x.id === w.me.stick[k]);
+  const stickerOf = k => { const a = w.me.stick[k]; return a && a.length ? STICKERS[k].all[a[a.length - 1]] : null; };
   // hold a toy down to keep sending it
-  const hold = (b, f) => { let t = 0, n = 0; const off = () => { clearTimeout(t); t = 0; }; b.addEventListener('pointerdown', () => { n = 0; off(); const go = () => { if (!ok() || !f(b, true)) return off(); n++; t = setTimeout(go, 150); }; t = setTimeout(go, 380); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, off); return () => { const held = n; n = 0; return held > 0; }; };
+  const hold = (b, f) => { let t = 0, n = 0; const off = () => { clearTimeout(t); t = 0; }; b.addEventListener('pointerdown', () => { n = 0; off(); const go = () => { if (!ok()) return off(); f(b, true); n++; t = setTimeout(go, Math.max(55, 130 - n * 12)); }; t = setTimeout(go, 260); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, off); return () => { const held = n; n = 0; return held > 0; }; };
   const heard = {};
   function sendToy(b, k, again) {
-    const d = UNITS[k], p = w.me; if (p.queue.length >= w.room('me')) { wiggle($('queue')); if (!again) say('Your line is full.', 2); return false; }
+    const d = UNITS[k], p = w.me; if (p.queue.length >= w.room('me')) { if (!again) { wiggle($('queue')); say('Your line is full.', 2); } return false; }
     if (!w.send('me', k)) { if (!again) short(b, d.cost); return false; } waiting = false; learned('send'); const st = stickerOf(k); heard[k] = (heard[k] || 0) + 1; if (heard[k] < 3) say(d.name + '. ' + (st ? st.text : d.text), 3); live(); return true;
   }
   function panel() {
     const tray = $('tray'), p = w.me; tray.replaceChildren(); qv = '';
-    const option = (d, cost, art, f, wide) => { const poor = cost > w.me.coins, b = btn(`${art}<div>${cr(d.name, wide ? 17 : 11, `data-max="${wide ? 210 : 104}"`)}</div><span class="t">${d.text}</span>${cost ? price(poor ? cost + ', need ' + Math.ceil(cost - w.me.coins) + ' more' : cost) : '<b style="font-size:13px">Finished</b>'}`, 'opt ' + (wide ? 'wide ' : '') + (poor ? 'poor' : ''), poor || !cost ? 'buy' : 'pick', b => { if (!cost) return shut(); f() ? bought() : short(b, cost); }); if (poor && !wide) b.querySelector('.price').lastChild.data = cost; return b; };
+    const option = (d, cost, art, f, wide) => { const poor = cost > w.me.coins, b = btn(`${art}<div>${cr(d.name, wide ? 17 : 11, `data-max="${wide ? 210 : 104}"`)}</div><span class="t">${d.text}</span>${cost !== null ? price(!cost ? 'Free!' : poor ? cost + ', need ' + Math.ceil(cost - w.me.coins) + ' more' : cost) : '<b style="font-size:13px">Finished</b>'}`, 'opt ' + (wide ? 'wide ' : '') + (poor ? 'poor' : ''), poor || cost === null ? 'buy' : 'pick', b => { if (cost === null) return shut(); f() ? bought() : short(b, cost); }); if (poor && !wide) b.querySelector('.price').lastChild.data = cost; return b; };
     const close = () => { const b = btn(pic('x', 26, 26), 'close', 'x', shut, 'Never mind'); return b; };
     if (sel >= 0) {
-      const s = p.slots[sel], box = document.createElement('div'); box.className = 'opts'; tray.append(box);
-      if (!s.on || s.up) { box.style.gridTemplateColumns = 'minmax(0,1fr) 54px'; box.append(option(s.up ? UPS[s.up] : TOWER, s.up ? 0 : TOWER.cost, pic('tower', 90, 116, s.up || ''), () => w.tower('me', sel), true)); }
-      else { box.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr) 46px'; box.classList.add('two'); for (const [k, u] of Object.entries(UPS)) box.append(option(u, u.cost, pic('tower', 50, 92, k), () => w.tower('me', sel, k))); }
-      box.append(close()); say(!s.on ? '' : s.up ? 'This one is finished.' : 'Pick one. You can’t switch later.', 60);
+      const s = p.slots[sel], box = document.createElement('div'); box.className = 'opts'; tray.append(box); const b = BUILD[s.kind];
+      if (!s.on) { // pick what goes here: tabs on top, one big card below
+        const tabs = document.createElement('div'), k = plotKind, d = BUILD[k], c = w.buildCost('me', k); box.classList.add('stick'); tabs.className = 'tabs four';
+        for (const q of G.KINDS) { const no = !w.kinds().includes(q); tabs.append(btn(pic(no ? 'shut' : 'tower', 40, 40, q + ':'), no ? 'off' : '', q === k ? 'tabon' : 'tab', () => { if (no) return say('To get it: ' + DEEDS.find(x => x.gives.includes('b.' + q)).text.toLowerCase() + '.', 4); plotKind = q; panel(); }, BUILD[q].name)); }
+        tabs.append(close()); const o = option(d, c, pic('tower', 70, 84, k + ':'), () => w.build('me', sel, k), true); o.classList.add('lean'); box.append(tabs, o); say('Later: ' + Object.values(d.ups).map(u => u.name).join(' or ') + '.', 60);
+      } else {
+        if (s.up) { box.style.gridTemplateColumns = 'minmax(0,1fr) 54px'; box.append(option(b.ups[s.up], null, pic('tower', 90, 116, s.kind + ':' + s.up), () => 0, true)); }
+        else { box.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr) 46px'; box.classList.add('two'); for (const [k, u] of Object.entries(b.ups)) box.append(option(u, u.cost, pic('tower', 50, 86, s.kind + ':' + k), () => w.upgrade('me', sel, k))); }
+        box.append(close()); say(s.up ? 'This one is finished.' : 'Pick one. You can’t switch later.', 60);
+      }
     } else if (mode === 'stickers') {
-      const box = document.createElement('div'), tabs = document.createElement('div'), two = document.createElement('div'), k = stickToy, q = STICKERS[k], own = p.stick[k], c = w.stickerCost(k); box.className = 'opts stick'; tabs.className = 'tabs'; two.className = 'two';
-      for (const t of ORDER) { const lock = UNITS[t].age > p.age; tabs.append(btn(pic(lock ? 'shade' : 'toy', 42, 38, t + ':' + (p.stick[t] || '')) + (p.stick[t] ? pic('icon', 17, 18, 'star', 'st') : ''), lock ? 'off' : '', t === k ? 'tabon' : 'tab', () => { if (lock) return say(UNITS[t].name + ' comes when you turn ' + AGES[UNITS[t].age] + '.', 3); stickToy = t; panel(); }, UNITS[t].name)); }
-      tabs.append(close()); for (const [ab, o] of [['a', q.a], ['b', q.b]]) { const b = option(o, own ? 0 : c, pic('toy', 48, 60, k + ':' + o.id), () => w.sticker('me', k, ab)); if (own) { b.querySelector('b').textContent = own === o.id ? 'Stuck on' : ''; if (own !== o.id) b.style.opacity = .5; else b.dataset.skin = 'on'; } two.append(b); }
-      box.append(tabs, two); tray.append(box); say(own ? 'One sticker per toy.' : 'One of these two, for this match.', 60);
+      const box = document.createElement('div'), tabs = document.createElement('div'), two = document.createElement('div'), k = stickToy, own = p.stick[k] || [], c = w.stickerCost(k), left = w.stickers(k); box.className = 'opts stick'; tabs.className = 'tabs'; two.className = 'two';
+      for (const t of ORDER) { const lock = UNITS[t].age > p.age; tabs.append(btn(pic(lock ? 'shade' : 'toy', 42, 38, t + ':' + stk('me', t)) + (stk('me', t) ? pic('icon', 17, 18, 'star', 'st') : ''), lock ? 'off' : '', t === k ? 'tabon' : 'tab', () => { if (lock) return say(UNITS[t].name + ' comes when you turn ' + AGES[UNITS[t].age] + '.', 3); stickToy = t; panel(); }, UNITS[t].name)); }
+      tabs.append(close()); for (const id of w.deal[k]) { const has = own.includes(id), o = STICKERS[k].all[id], b = option(o, has ? null : c, pic('toy', 48, 60, k + ':' + id), () => w.sticker(k, id)); if (has) { b.querySelector('b').textContent = 'On'; b.dataset.skin = 'on'; } two.append(b); }
+      box.append(tabs, two); tray.append(box); say(own.length ? left.length ? 'Add the other one too, for double?' : 'Both on!' : 'Pick one now. The other costs double after.', 60);
     } else {
       const U = document.createElement('div'), S = document.createElement('div'); U.id = 'units'; S.id = 'buys'; tray.append(U, S);
       for (const k of ORDER) { const d = UNITS[k], lock = d.age > p.age;
         if (lock) { U.append(btn(`${pic('shade', 58, 56, k)}<b>${d.name}</b><div class="price">Age ${AGES[d.age]}</div>`, 'buy lock', 'box', b => { wiggle(b); say(d.text + ' Turn ' + AGES[d.age] + ' to get it.', 4); }, d.name + ', locked until age ' + AGES[d.age])); continue; }
-        let was; const b = btn(`${pic('toy', 58, 56, k + ':' + (p.stick[k] || ''))}<b>${d.name}</b>${price(d.cost)}<i class="bar"></i>`, 'buy toy', 'toy', b => { if (!was()) sendToy(b, k); }, d.name + ', ' + d.cost + ' coins'); b.dataset.c = d.cost; was = hold(b, () => sendToy(b, k, true)); U.append(b); }
+        let was; const b = btn(`${pic('toy', 58, 56, k + ':' + stk('me', k))}<b>${d.name}</b>${price(d.cost)}<i class="bar"></i>`, 'buy toy', 'toy', b => { if (!was()) sendToy(b, k); }, d.name + ', ' + d.cost + ' coins'); b.dataset.c = d.cost; was = hold(b, () => sendToy(b, k, true)); U.append(b); }
       const add = (name, c, id, f, cls = '') => { const b = btn(`${pic('icon', 38, 40, id)}<b>${name}</b>${c ? price(c) + '<i class="bar"></i>' : ''}`, 'buy ' + cls + (c ? '' : ' done'), 'buy', f, name + (c ? ', ' + c + ' coins' : '')); if (c) b.dataset.c = parseInt(c); S.append(b); return b; };
-      const pg = add(PIG[p.pig] ? 'Piggy' : 'Piggy full', PIG[p.pig], 'pig', b => { const c = PIG[p.pig]; if (!c) return say('Your piggy bank is full.', 2); if (w.pig('me')) { learned('pig'); bought(); say('Coins come faster now.', 3); } else short(b, c); }); pg.insertAdjacentHTML('beforeend', `<div class="pips">${PIG.map((_, i) => `<i class="${i < p.pig ? 'f' : ''}"></i>`).join('')}</div>`);
-      const free = ORDER.filter(k => UNITS[k].age <= p.age && !p.stick[k]); add('Stickers', free.length ? Math.min(...free.map(k => w.stickerCost(k))) + '+' : 0, 'star', () => { learned('stick'); mode = 'stickers'; const can = free.filter(k => w.stickerCost(k) <= p.coins); stickToy = can[0] || free[0] || 'S'; panel(); });
+      const pg = add(p.nopig ? 'No piggy' : PIG[p.pig] ? 'Piggy' : 'Piggy full', p.nopig ? 0 : PIG[p.pig], 'pig', b => { const c = !p.nopig && PIG[p.pig]; if (!c) return say(p.nopig ? 'The party bag has no piggy bank.' : 'Your piggy bank is full.', 2); if (w.pig('me')) { learned('pig'); bought(); say('Coins come faster now.', 3); } else short(b, c); }); pg.insertAdjacentHTML('beforeend', `<div class="pips">${PIG.map((_, i) => `<i class="${i < p.pig ? 'f' : ''}"></i>`).join('')}</div>`);
+      const free = ORDER.filter(k => UNITS[k].age <= p.age && w.stickers(k).length); add('Stickers', free.length ? Math.min(...free.map(k => w.stickerCost(k))) + '+' : 0, 'star', () => { learned('stick'); mode = 'stickers'; const can = free.filter(k => w.stickerCost(k) <= p.coins); stickToy = can[0] || free[0] || stickToy; panel(); });
       const c = w.bdayCost('me'); add(c ? 'Turn ' + AGES[p.age + 1] : 'All grown', c, ['cake2', 'cake', 'cake4', 'cake5'][p.age], b => { if (!c) return say('You’re 8. That’s as old as it gets.', 3); if (w.birthday('me')) { learned('bday'); bought(); birthday(); } else short(b, c); }, 'cake');
       if (!hintT || hintT > clock + 20000) say('');
     }
@@ -228,11 +247,11 @@
   }
   P.PIC.x = (c, W, h) => { const p = new A.Pen(c, 5, .8); p.line([[4, 4], [W - 4, h - 4]], '#d6352a', 5); p.line([[W - 4, 4], [4, h - 4]], '#d6352a', 5); };
   P.PIC.menu = (c, W, h) => { const p = new A.Pen(c, 5, .8); for (const y of [.24, .5, .76]) p.line([[4, h * y], [W - 4, h * y]], INK, 3.6); };
-  P.PIC.arrowD = P.PIC.arrow;
+  P.PIC.shut = (c, W, h, a) => { P.PIC.tower(c, W, h, a); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#7a4d26'; c.fillRect(0, 0, 9999, 9999); };
   function line() { // toys waiting to come out. Tap one to put it back
-    const q = w.me.queue, n = w.room('me'), v = q.join('') + '|' + n + Object.values(w.me.stick).join(); if (v === qv) return; const old = qv.split('|')[0].length; qv = v; const box = $('queue'); first = null;
+    const q = w.me.queue, n = w.room('me'), v = q.join('') + '|' + n + JSON.stringify(w.me.stick); if (v === qv) return; const old = qv.split('|')[0].length; qv = v; const box = $('queue'); first = null;
     while (box.children.length > n) box.lastChild.remove(); while (box.children.length < n) { const i = box.children.length, b = document.createElement('button'); b.className = 'tap'; press(b, () => { if (!ok() || !w.me.queue[i]) return; wake(); const name = UNITS[w.me.queue[i]].name; w.unsend('me', i); say(name + ' put back. Coins returned.', 2.5); live(); }); box.append(b); }
-    [...box.children].forEach((b, i) => { const t = q[i]; b.className = 'tap' + (t && i >= old ? ' new' : ''); b.dataset.skin = t ? 'slotx' : 'slot'; b.dataset.seed = 1; b.setAttribute('aria-label', t ? UNITS[t].name + ' in line. Tap to put back.' : 'Empty place in line'); b.querySelectorAll('.pic,i').forEach(e => e.remove()); if (t) { b.insertAdjacentHTML('beforeend', pic('toy', n > 6 ? 28 : 40, 34, t + ':' + (w.me.stick[t] || '')) + (i ? '' : '<i></i>')); if (!i) first = b; } }); dress(box);
+    [...box.children].forEach((b, i) => { const t = q[i]; b.className = 'tap' + (t && i >= old ? ' new' : ''); b.dataset.skin = t ? 'slotx' : 'slot'; b.dataset.seed = 1; b.setAttribute('aria-label', t ? UNITS[t].name + ' in line. Tap to put back.' : 'Empty place in line'); b.querySelectorAll('.pic,i').forEach(e => e.remove()); if (t) { b.insertAdjacentHTML('beforeend', pic('toy', n > 6 ? 28 : 40, 34, t + ':' + stk('me', t)) + (i ? '' : '<i></i>')); if (!i) first = b; } }); dress(box);
   }
   function live() { // things that change by themselves
     if (!w) return; const p = w.me, c = String(Math.floor(p.coins)); if (c !== shown) { const e = $('coins'); if (!e.lastChild) e.innerHTML = pic('coin', 28, 28) + '<span></span>'; e.lastChild.textContent = c; if (+c > +shown + 1 && shown) { e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); } shown = c; e.setAttribute('aria-label', c + ' coins'); dress(e); }
@@ -243,17 +262,17 @@
   function hud() { // both forts, and how late it is
     const c = $('hudc'), sec = Math.floor(w.t), hold = held() && w.t > 0, v = [w.me.fort, w.me.max, w.them.fort, w.them.max, sec, w.kid, hold, c.clientWidth].join(); if (c.v === v || !c.clientWidth) return; c.v = v; const W = c.clientWidth, H = c.clientHeight; if (c.width !== Math.round(W * P.D) || c.height !== Math.round(H * P.D)) { c.width = Math.round(W * P.D); c.height = Math.round(H * P.D); } const x = c.getContext('2d'); x.setTransform(P.D, 0, 0, P.D, 0, 0); x.clearRect(0, 0, W, H);
     const mid = 74, side = (W - mid) / 2; for (const s of ['me', 'them']) { const p = w[s], n = p.max / WALL, bw = Math.min(30, (side - 12) / n), me = s === 'me'; for (let i = 0; i < n; i++) { const f = Math.max(0, Math.min(1, (p.fort - i * WALL) / WALL)), X = me ? 4 + i * bw : W - 6 - (i + 1) * bw, q = bw - 4, y = H * .5 - 10; const shape = A.trace(A.V([[X, y], [X + q * .3, y], [X + q * .3, y + 5], [X + q * .7, y + 5], [X + q * .7, y], [X + q, y], [X + q, y + 20], [X, y + 20]]), true); x.save(); x.fillStyle = '#7a4d2677'; x.fill(shape); x.clip(shape); x.fillStyle = me ? ME : THEM; x.fillRect(me ? X : X + q * (1 - f), y, q * f, 20); if (!me) { x.strokeStyle = '#9c1626'; x.lineWidth = 1.6; x.beginPath(); for (let d = -20; d < q; d += 5) { x.moveTo(X + Math.max(d, q * (1 - f)), y + 20 - Math.max(0, q * (1 - f) - d)); x.lineTo(X + d + 20, y); } x.stroke(); } x.restore(); x.strokeStyle = INK; x.lineWidth = 2; x.lineJoin = 'round'; x.stroke(shape); } }
-    x.fillStyle = '#fffdf6'; x.fill(A.trace(A.B(W / 2 - mid / 2 + 2, H / 2 - 13, mid - 4, 25, 6), true)); const id = hold ? 'hold' : sec >= BEDTIME ? 'moon' : sec >= SUGAR ? 'pink' : 'sun', ic = clocks[id] ||= clockFace(id); x.drawImage(ic, W / 2 - 34, H / 2 - 12.5, 24, 24);
+    x.fillStyle = '#fffdf6'; x.fill(A.trace(A.B(W / 2 - mid / 2 + 2, H / 2 - 13, mid - 4, 25, 6), true)); const id = hold ? 'hold' : sec >= w.bed ? 'moon' : sec >= SUGAR ? 'pink' : 'sun', ic = clocks[id] ||= clockFace(id); x.drawImage(ic, W / 2 - 34, H / 2 - 12.5, 24, 24);
     x.fillStyle = INK; x.font = "800 15px 'Playpen Sans','Chalkboard SE',system-ui"; x.textAlign = 'center'; x.fillText(Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), W / 2 + 11, H / 2 + 5); c.setAttribute('aria-label', `You ${w.walls('me')} of ${w.me.max / WALL} walls, ${KIDS[w.kid].name} ${w.walls('them')} of ${w.them.max / WALL} walls`);
   }
 
   /* ---------- first time: one arrow at a time, gone once you have done it ---------- */
   let tip = '', tipT = 0; const HELP = { pig: 'Feed the piggy bank. Coins come faster!', bday: 'Have a birthday! New toy, new rule.', stick: 'Stickers make one of your toys better.' }; // these ring the button, so nothing covers it in a fight
   function coach() {
-    const c = $('coach'), p = w.me; let k = ''; if (ok() && mode === 'toys' && sel < 0 && !popped && !(waiting && w.t > 0)) k = !tips.send ? 'send' : !tips.tower && !p.slots[0].on && p.coins >= TOWER.cost && w.t > 9 ? 'tower' : !tips.pig && !p.pig && p.coins >= PIG[0] && w.t > 24 ? 'pig' : !tips.bday && !p.age && p.coins >= w.bdayCost('me') ? 'bday' : !tips.stick && w.t > 60 && p.coins >= 24 ? 'stick' : '';
+    const c = $('coach'), p = w.me; let k = ''; if (ok() && mode === 'toys' && sel < 0 && !popped && !(waiting && w.t > 0)) k = !tips.send ? 'send' : !tips.tower && !p.slots.some(s => s.on) && p.coins >= cheapest() && w.t > 9 ? 'tower' : !tips.pig && !p.pig && p.coins >= PIG[0] && w.t > 24 ? 'pig' : !tips.bday && !p.age && p.coins >= w.bdayCost('me') ? 'bday' : !tips.stick && w.t > 60 && p.coins >= 24 ? 'stick' : '';
     if (k === tip) { if (k && k !== 'send' && w.t > tipT + 9) learned(k); return; } tip = k; tipT = w.t; document.querySelectorAll('.tipme').forEach(b => b.classList.remove('tipme')); if (HELP[k]) { c.className = ''; const i = ['pig', 'stick', 'bday'].indexOf(k), b = document.querySelectorAll('#buys button')[i]; if (b) b.classList.add('tipme'); say(HELP[k], 9); return; } if (!k) { c.className = ''; return; }
     const el = k === 'send' && '#units button', a = $('app').getBoundingClientRect(); let x, y; if (el) { const b = document.querySelector(el).getBoundingClientRect(); x = b.left + b.width / 2 - a.left; y = b.top - a.top - 2; } else { const b = cv.getBoundingClientRect(); x = b.left - a.left + ox + SLOTS.me[0][0] * sc; y = b.top - a.top + oy + (SLOTS.me[0][1] - 24) * sc; }
-    c.innerHTML = `<div data-skin="tag">${{ send: 'Tap to send a toy.<br>Hold to send lots.', tower: 'Build a tower here' }[k]}</div>${pic('arrow', 40, 52)}`; const L = Math.max(99, Math.min(a.width - 99, x)); c.style.left = L + 'px'; c.style.top = y + 'px'; c.className = 'up'; c.lastChild.style.marginLeft = (x - L) * 2 + 'px'; dress(c);
+    c.innerHTML = `<div data-skin="tag">${{ send: 'Tap to send a toy.<br>Hold to send lots.', tower: 'Build something here' }[k]}</div>${pic('arrow', 40, 52)}`; const L = Math.max(99, Math.min(a.width - 99, x)); c.style.left = L + 'px'; c.style.top = y + 'px'; c.className = 'up'; c.lastChild.style.marginLeft = (x - L) * 2 + 'px'; dress(c);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (playing) waiting = true; save(); } else last = performance.now(); });
 
@@ -269,8 +288,8 @@
   // choosing: the one you took gets stamped, the rest drop away
   const picks = (f, stamp) => { const all = [...inner.querySelectorAll('[data-v]')]; all.forEach(b => press(b, () => { if (performance.now() < busy) return; if (!stamp || !b.classList.contains('pick')) return f(b.dataset.v, b); busy = 1e15; b.classList.add('took'); b.insertAdjacentHTML('beforeend', `<div class="stamp">${pic('stamp', 118, 52, stamp)}</div>`); dress(b); all.forEach(o => { if (o !== b) o.classList.add('gone'); }); calmly(() => { busy = 0; f(b.dataset.v, b); }, 520); })); };
   P.PIC.stamp = (c, W, h, t) => { const p = new A.Pen(c, 4, .8), l = letters(t, 15, { col: '#d6352a', max: W - 22, weight: 3.2 }); c.fillStyle = '#fffdf6e6'; c.fill(A.trace(A.B(4, 4, W - 8, h - 8, 9), true)); p.line(A.B(4, 4, W - 8, h - 8, 9), '#d6352a', 3.6, { closed: true }); const k = Math.min(1, (W - 18) / l.w); c.drawImage(l, (W - l.w * k) / 2, (h - l.h * k) / 2, l.w * k, l.h * k); };
-  const street = (won = 0) => { const s = sheet.clientHeight < 600; return `<div role="img" aria-label="House ${Math.min(6, run.house + 1)} of 6">${pic('street', Math.min(sheet.clientWidth, 480) - 32, s ? 92 : sheet.clientHeight > 740 ? 150 : 122, run.house + (won ? 1 : 0) + ',' + won)}</div>`; };
-  const bag = () => `<div class="bag" data-skin="tag" data-seed="1">${run.rules.map(r => `<button data-bag="${r}" aria-label="${RULES[r].name}">${pic('icon', 35, 37, r)}</button>`).join('')}${run.trophies.map(t => `<button data-bag="${t}" aria-label="${TROPHIES[t].name}">${pic('icon', 35, 37, t)}</button>`).join('')}<div class="walls" role="img" aria-label="${run.walls} of ${run.maxWalls} walls">${pic('walls', run.maxWalls * 26 + 8, 38, run.walls + ',' + run.maxWalls)}</div></div>`;
+  const street = (won = 0) => { const s = sheet.clientHeight < 600; return `<div role="img" aria-label="House ${Math.min(N, run.house + 1)} of ${N}">${pic('street', Math.min(sheet.clientWidth, 480) - 32, s ? 92 : sheet.clientHeight > 740 ? 150 : 122, run.house + (won ? 1 : 0) + ',' + won)}</div>`; };
+  const bag = () => { const z = run.rules.length + run.trophies.length > 5 ? 28 : 35; return `<div class="bag${z < 30 ? ' lots' : ''}" data-skin="tag" data-seed="1">${run.rules.map(r => `<button data-bag="${r}" aria-label="${RULES[r].name}">${pic('icon', z, z * 1.05, r)}</button>`).join('')}${run.trophies.map(t => `<button data-bag="${t}" aria-label="${TROPHIES[t].name}">${pic('icon', z, z * 1.05, t)}</button>`).join('')}<div class="walls" role="img" aria-label="${run.walls} of ${run.maxWalls} walls">${pic('walls', run.maxWalls * 26 + 8, 38, run.walls + ',' + run.maxWalls)}</div></div>`; };
   const bagTaps = () => inner.querySelectorAll('[data-bag]').forEach(b => press(b, () => { const id = b.dataset.bag, r = RULES[id] || TROPHIES[id]; peep('icon', id, r.name, r.text, RULES[id] ? 'House rule' : 'Trophy'); }));
   function birthday() {
     const k = ORDER.find(k => UNITS[k].age === w.me.age); notes(); shout('Happy birthday!', '#ff8fc0'); if (!calm) for (const c of [ME, '#3f8fe0', '#5fae3f', '#ff8fc0', '#ffffff']) bits(180, 200, c, 14, 6);
@@ -284,28 +303,48 @@
   $('menu').innerHTML = pic('menu', 28, 26); press($('menu'), menu);
   const winner = k => k === 'twins' ? 'the twins' : k === 'sib' ? 'your big sibling' : KIDS[k].name, whose = k => KIDS[k].name + (k === 'twins' ? '’' : '’s');
   function show(note = '') { // whatever step the run is on
-    playing = false; save();
-    if (run.step === 'first') { full(`<div class="grow"></div>${title1('Your house, your rules')}<p style="text-align:center">Pick one. It’s yours all the way up the street.</p>` + run.choices.map(r => card(r, RULES[r].name, RULES[r].text, r)).join('') + '<div class="grow"></div>'); picks(r => { run.first(r); show(); }, 'House rule'); }
+    playing = false; save(); if (news.length) return unlocked(note);
+    if (run.step === 'first') { const three = run.bag === 'book'; full(`<div class="grow"></div>${title1(three ? 'Rule ' + (run.rules.length + 1) + ' of 3' : 'Your house, your rules')}<p style="text-align:center">${three ? 'All three are yours, all the way up the street.' : 'Pick one. It’s yours all the way up the street.'}</p>` + run.choices.map(r => card(r, RULES[r].name, RULES[r].text, r)).join('') + '<div class="grow"></div>'); picks(r => { run.first(r); show(); }, 'House rule'); }
     else if (run.step === 'street') { const end = run.house === STREET.length - 1; full(`<div class="grow"></div>${street()}${title1(end ? 'Home at last' : run.house ? 'Who’s next?' : 'Who’s first?')}${note || end ? `<p style="text-align:center">${note || 'Your big sibling has been waiting.'}</p>` : ''}` + run.choices.map(k => { const d = KIDS[k], had = run.rules.includes(d.rule); return `<button class="pick kid tap" data-skin="kid" data-v="${k}">${pic('face', 88, 93, k)}<div>${cr(d.name, 18, 'data-max="230" data-w="2.8"')}<span class="t">${d.text}</span></div>${end ? '' : `<div class="win">${pic('icon', 36, 38, had ? 'crown' : d.rule)}<span>${had ? '<b>Win a surprise rule.</b> You already have theirs.' : `<b>Win ${RULES[d.rule].name}.</b> ${RULES[d.rule].text}`}</span></div>`}</button>`; }).join('') + bag(), end ? 'room' : 'day'); picks(k => { run.fight(k); match(); }, 'Game on!'); }
-    else if (run.step === 'official') { const k = run.world.kid; full(`<div class="grow"></div><div style="display:grid;justify-items:center;margin-bottom:-14px">${pic('face', 104, 110, k + ':cry:1')}</div>${title1('You beat ' + winner(k) + '!')}<p style="text-align:center">Keep one rule for the rest of the run.</p>` + run.choices.map(r => card(r, RULES[r].name, RULES[r].text, r, run.world.today.includes(r) ? '<span class="from day">From today</span>' : `<span class="from">${whose(k)} idea</span>`)).join('') + '<div class="grow"></div>' + bag(), 'won'); picks(r => { run.official(r); show(); }, 'Official'); }
-    else if (run.step === 'spoils') { full(`<div class="grow"></div>${title1('Take one thing home')}<p style="text-align:center">${run.walls < run.maxWalls ? 'Broken walls stay broken. Prize, or repairs?' : 'Your fort is in perfect shape.'}</p>` + run.choices.map(t => t === 'fix' ? card('fix', 'Fix the fort', 'Put back up to 2 walls. You have ' + run.walls + ' of ' + run.maxWalls + '.', 'fix') : card(t, TROPHIES[t].name, TROPHIES[t].text, t)).join('') + '<div class="grow"></div>' + bag(), 'won'); picks(t => { run.take(t); show(); }, 'Mine!'); }
-    else { const won = run.step === 'won', m = Math.floor(run.time / 60), k = run.world.kid; wipe(); full(`<div class="grow"></div>${pic('finale', Math.min(sheet.clientWidth, 480) - 32, Math.max(150, sheet.clientHeight * .3), (won ? 'won:' : 'lost:') + k)}${title1(won ? 'King of the street!' : 'The fort is gone', 30, won ? '#d6352a' : INK)}<div class="say" data-skin="card"><p style="text-align:center">${won ? 'You beat everyone. Even your big sibling.' : (k === 'sib' ? 'Your big sibling' : KIDS[k].name) + ' got you at house ' + (run.house + 1) + ' of 6.'}</p><p style="text-align:center;font-weight:500">${m} min played. Longest chain: ${run.chain}.</p></div>${bag()}<div class="grow"></div>${goBtn('Play again', '', 'new')}`, won ? 'won' : 'lost'); picks(() => fresh()); }
+    else if (run.step === 'official') { const k = run.world.kid; full(`<div class="grow"></div><div style="display:grid;justify-items:center;margin-bottom:-14px">${pic('face', 104, 110, k + ':cry:1')}</div>${title1('You beat ' + winner(k) + '!')}<p style="text-align:center">Keep one rule for the rest of the run.</p>` + run.choices.map(r => card(r, RULES[r].name, RULES[r].text, r, run.world.today.includes(r) ? '<span class="from day">From today</span>' : `<span class="from">${r === KIDS[k].rule ? whose(k) + ' idea' : 'A new idea'}</span>`)).join('') + '<div class="grow"></div>' + bag(), 'won'); picks(r => { run.official(r); show(); }, 'Official'); }
+    else if (run.step === 'spoils') { full(`<div class="grow"></div>${title1('Take one thing home')}<p style="text-align:center">${run.walls < run.maxWalls ? 'Broken walls stay broken. Prize, or repairs?' : 'Your fort is in perfect shape.'}</p>` + run.choices.map(t => t === 'fix' ? card('fix', 'Fix the fort', (run.tier >= 4 ? 'Put back 1 wall.' : 'Put back up to 2 walls.') + ' You have ' + run.walls + ' of ' + run.maxWalls + '.', 'fix') : card(t, TROPHIES[t].name, TROPHIES[t].text, t)).join('') + '<div class="grow"></div>' + bag(), 'won'); picks(t => { run.take(t); show(); }, 'Mine!'); }
+    else { const won = run.step === 'won', m = Math.floor(run.time / 60), k = run.world.kid; wipe(); full(`<div class="grow"></div>${pic('finale', Math.min(sheet.clientWidth, 480) - 32, Math.max(150, sheet.clientHeight * .3), (won ? 'won:' : 'lost:') + k)}${title1(won ? 'Boss of the street!' : 'The fort is gone', 30, won ? '#d6352a' : INK)}<div class="say" data-skin="card"><p style="text-align:center">${won ? 'You beat everyone. Even your big sibling.' + (run.tier < TIERS.length - 1 && meta.tier === run.tier + 1 ? ' ' + TIERS[meta.tier].name + ' is open!' : '') : (k === 'sib' ? 'Your big sibling' : KIDS[k].name) + ' got you at house ' + (run.house + 1) + ' of ' + N + '.'}</p><p style="text-align:center;font-weight:500">${m} min played. Longest chain: ${run.chain}.</p></div>${bag()}<div class="grow"></div>${goBtn('Play again', '', 'new')}`, won ? 'won' : 'lost'); picks(() => prepare()); }
   }
   P.PIC.finale = (c, W, h, a) => { const [how, k] = a.split(':'), won = how === 'won', q = h / 190, y = h - 14, toy = (t, s, x, yy, z, f) => { c.fillStyle = '#1d163333'; c.beginPath(); c.ellipse(x, yy + 9 * z, 14 * z, 4 * z, 0, 0, 7); c.fill(); T.show(c, t, s, '', x, yy, z, f); };
     if (won) { for (let i = 0; i < 4; i++) put(c, T.wall('me', 34, 0, i), W * .42 - 88 * q + i * 44 * q, y - 14 * q, 1.3 * q); put(c, T.flag('me', 8), W * .42 - 18 * q, y - 40 * q, 1.7 * q); toy('X', 'me', W * .42 + 58 * q, y - 62 * q, 1.5 * q); toy('S', 'me', W * .42 - 66 * q, y - 54 * q, 1.7 * q); toy('R', 'me', W * .07 + 4, y - 4 * q, 1.5 * q); c.drawImage(T.face('sib', 'cry', 3, '#ffffff'), W - 84 * q, y - 78 * q, 84 * q, 88 * q); }
     else { for (let i = 0; i < 4; i++) put(c, T.wall('me', 40, i === 1 ? 2 : 3, i), W * .16 + i * 42 * q, y - 8 * q, 1.4 * q); put(c, T.flag('me', 5), W * .12, y - 6 * q, 1.1 * q); toy('X', 'them', W * .3, y - 50 * q, 1.25 * q); toy('S', 'them', W * .5, y - 34 * q, 1.4 * q); toy('B', 'them', W * .1, y, 1.3 * q); c.drawImage(T.face(k, 'happy', 3, '#ffffff'), W - 128 * q, y - 122 * q, 128 * q, 135 * q); } };
-  const fresh = () => { run = new G.Run(Date.now() & 0x7fffffff); show(); };
+  const fresh = () => { run = new G.Run(Date.now() & 0x7fffffff, { tier: pack.tier, bag: pack.bag, locked: G.lockedIn(meta) }); show(); };
+
+  /* ---------- the toy chest, and packing a bag ---------- */
+  function prize(id, z = 54) { // anything you can unlock, as a picture and a name
+    const [k, a, b] = id.split('.'), box = (art, name, text, kind) => ({ art, name, text, kind });
+    if (k === 'r') return box(pic('icon', z, z * 1.05, a), RULES[a].name, RULES[a].text, 'House rule'); if (k === 't') return box(pic('icon', z, z * 1.05, a), TROPHIES[a].name, TROPHIES[a].text, 'Trophy'); if (k === 'g') return box(pic('icon', z, z * 1.05, a), BAGS[a].name, BAGS[a].text, 'Bag');
+    if (k === 's') return box(pic('toy', z, z * 1.1, a + ':' + b), STICKERS[a].all[b].name, STICKERS[a].all[b].text, UNITS[a].name + ' sticker'); if (k === 'b') return box(pic('tower', z, z * 1.15, a + ':'), BUILD[a].name, BUILD[a].text, 'Building'); return box(pic('face', z, z * 1.05, a), KIDS[a].name, KIDS[a].text, 'New on your street');
+  }
+  function unlocked(note) { // something came out of the chest
+    const d = news.shift(); full(`<div class="grow"></div><div style="display:grid;justify-items:center">${pic('icon', 84, 88, 'chest')}</div>${title1('New in the toy chest')}<p style="text-align:center">${d.text}. Done!</p>` + d.gives.map(id => { const q = prize(id); return `<div class="pick" data-skin="note">${q.art}<div>${cr(q.name, 15, 'data-max="250"')}<span class="t">${q.text}</span><span class="from day">${q.kind}</span></div></div>`; }).join('') + `<div class="grow"></div>${goBtn('Nice!', '', 'ok')}`, 'won'); picks(() => show(note));
+  }
+  function chestScreen() {
+    const n = meta.done.length; full(`<div class="head">${cr('Toy chest', 25, 'data-halo="#ffffff" data-halow="5" data-w="3"')}<b class="count" data-skin="tag">${n} of ${DEEDS.length}</b></div><p>Do these to add new things to every run after.</p><div class="deeds">` + [...DEEDS].sort((a, b) => meta.done.includes(a.id) - meta.done.includes(b.id)).map(d => { const ok = meta.done.includes(d.id), q = d.gives.map(id => prize(id, 40)); return `<button class="deed tap ${ok ? 'did' : ''}" data-skin="${ok ? 'on' : 'card'}" data-seed="1" data-d="${d.id}"><div class="arts">${q.map(x => x.art).join('')}</div><div><b>${d.text}</b><span>${q.map(x => x.name).join(', ')}</span></div>${ok ? pic('icon', 24, 25, 'tick') : ''}</button>`; }).join('') + `</div>${goBtn('Back', '', 'back')}`, 'room');
+    inner.querySelectorAll('[data-d]').forEach(b => press(b, () => { const d = DEEDS.find(x => x.id === b.dataset.d); let i = 0; const next = () => { const q = prize(d.gives[i++], 84); popNext = i < d.gives.length ? next : null; peep('', '', q.name, q.text, q.kind + (popNext ? '. Tap for the next one' : ''), 84, q.art); }; next(); })); picks(() => title());
+  }
+  function prepare() { // which bag, which street. Skipped until there is something to choose
+    const shut = G.lockedIn(meta), bags = Object.keys(BAGS), can = id => id === 'school' || !shut.includes('g.' + id); if (!can(pack.bag)) pack.bag = 'school'; pack.tier = Math.min(pack.tier, meta.tier); if (!meta.tier && !bags.some(b => b !== 'school' && can(b))) return fresh();
+    const deed = id => DEEDS.find(d => d.gives.includes('g.' + id)).text, T1 = TIERS[pack.tier], more = pack.tier ? '<br>Plus: ' + TIERS.slice(1, pack.tier).map(t => t.text).join(' ') : '';
+    full(`<div class="grow"></div>${title1('Pack your bag')}<div class="chips">` + bags.map(b => `<button class="tap ${can(b) ? '' : 'off'}" data-skin="${b === pack.bag ? 'tabon' : 'tab'}" data-v="g.${b}" aria-label="${BAGS[b].name}">${pic('icon', 44, 46, can(b) ? b : 'lock')}</button>`).join('') + `</div><div class="say" data-skin="card" id="bagt"><b>${BAGS[pack.bag].name}</b><p style="font-weight:500">${BAGS[pack.bag].text}</p></div>${title1('Pick a street', 21)}<div class="chips six">` + TIERS.map((t, i) => `<button class="tap ${i <= meta.tier ? '' : 'off'}" data-skin="${i === pack.tier ? 'tabon' : 'tab'}" data-v="s.${i}" aria-label="${t.name}">${i <= meta.tier ? pic('tier', 42, 46, i) : pic('icon', 34, 36, 'lock')}</button>`).join('') + `</div><div class="say" data-skin="card" id="tiert"><b>${T1.name}</b><p style="font-weight:500">${T1.text}${pack.tier > 1 ? more : ''}</p></div><div class="grow"></div>${goBtn('Let’s go', '', 'go')}`);
+    busy = 0; inner.classList.remove('swap'); picks((v, b) => { if (v === 'go') { saveMeta(); return fresh(); } const [k, a] = v.split('.'); if (k === 'g') { if (!can(a)) { wiggle(b); inner.querySelector('#bagt').querySelectorAll('b,p').forEach((x, i) => { x.textContent = i ? 'To get it: ' + deed(a) + '.' : BAGS[a].name; }); return dress(inner); } pack.bag = a; } else { if (+a > meta.tier) { wiggle(b); inner.querySelector('#tiert').querySelectorAll('b,p').forEach((x, i) => { x.textContent = i ? 'Win on ' + TIERS[a - 1].name + ' first.' : TIERS[a].name; }); return dress(inner); } pack.tier = +a; } prepare(); });
+  }
   function match() {
-    w = run.world; kid = new G.Kid(w); playing = true; waiting = true; sel = -1; mode = 'toys'; fx = []; acc = 0; faces = {}; shown = ''; chainNext = 8; stop = slow = shake = 0; mood = ['happy', 0]; hintT = 0; w.events.length = 0; w.units.forEach(u => { u.born = 1; }); paintYard(); notes(); for (const s of ['me', 'them']) for (let i = 0; i < 4; i++) for (let d = 0; d < 4; d++) jobs.unshift(((s, i, d, W) => () => T.wall(s, W, d, i))(s, i, d, Math.round(92 / (w[s].max / WALL)))); if (!working) working = setTimeout(work, 60); panel(); draw(1, 0); hide(); save(); if (w.phase === 'pick') birthday(); else if (!w.t) shout('You vs ' + (w.kid === 'sib' ? 'sibling' : KIDS[w.kid].name) + '!');
+    w = run.world; kid = new G.Kid(w); playing = true; waiting = true; sel = -1; mode = 'toys'; fx = []; acc = 0; faces = {}; shown = ''; chainNext = 8; stop = slow = shake = 0; mood = ['happy', 0]; hintT = 0; w.events.length = 0; w.units.forEach(u => { u.born = 1; }); paintYard(); notes(); for (const s of ['me', 'them']) for (let i = 0; i < 4; i++) for (let d = 0; d < 4; d++) jobs.unshift(((s, i, d, W) => () => T.wall(s, W, d, i))(s, i, d, Math.round(92 / (w[s].max / WALL)))); for (const side of ['me', 'them']) for (const k of ORDER) { const st = stk(side, k); if (st) jobs.push(...T.ahead(k, side, st)); if (side === 'me') jobs.push(...T.ahead(k, 'me', w.deal[k].join('+')), ...T.ahead(k, 'me', [...w.deal[k]].reverse().join('+'))); } if (!working) working = setTimeout(work, 60); panel(); draw(1, 0); hide(); save(); if (w.phase === 'pick') birthday(); else if (!w.t) shout('You vs ' + (w.kid === 'sib' ? 'sibling' : KIDS[w.kid].name) + '!');
   }
   function title() {
     playing = false; popped = false; $('pop').className = ''; save(); const old = load(); let sure = false;
-    full(`<h1 class="sr">House Rules</h1><div class="grow"></div><div class="say" data-skin="card"><p style="text-align:center">Six kids. Six forts. Beat them all, and bend the rules as you go.</p></div>` + (old ? goBtn('Keep playing', 'House ' + (old.house + 1) + ' of 6', 'old') + plainBtn('Start a new run', 'new') : goBtn('Play', '', 'new')), 'title');
-    picks((v, b) => { if (v === 'old') { run = old; run.step === 'match' ? match() : show(); } else if (old && !sure) { sure = true; b.lastChild.data = 'Lose this run and start over?'; wiggle(b); } else fresh(); });
+    full(`<h1 class="sr">House Rules</h1><div class="grow"></div><div class="say" data-skin="card"><p style="text-align:center">Eight houses. Eight forts. Beat them all, and bend the rules as you go.</p></div>` + (old ? goBtn('Keep playing', 'House ' + (old.house + 1) + ' of ' + N, 'old') : goBtn('Play', '', 'new')) + `<div class="duo">${old ? plainBtn('New run', 'new') : ''}<button class="plain tap" data-skin="plain" data-v="chest">${pic('icon', 30, 31, 'chest')}Toy chest ${meta.done.length}/${DEEDS.length}</button></div>`, 'title');
+    picks((v, b) => { if (v === 'chest') return chestScreen(); if (v === 'old') { run = old; run.locked = G.lockedIn(meta); run.step === 'match' ? match() : show(); } else if (old && !sure) { sure = true; b.lastChild.data = 'Lose this one?'; wiggle(b); } else prepare(); });
   }
   function ended() {
-    playing = false; shake = 16; const r = run, how = w.phase; if (how !== 'bed') { const s = how === 'won' ? 'them' : 'me'; bits(fortX[s], fortY[s] - 8, '#cd9a62', 60, 9); if (how === 'won') { mood = ['cry', clock + 5000]; if (!calm) for (let i = 0; i < 90; i++) fx.push({ k: 'bit', x: Math.random() * G.W, y: -20 - Math.random() * 160, vx: (Math.random() - .5) * .04, vy: .1, t: 0, d: 2200, col: [ME, '#3f8fe0', '#5fae3f', '#ff8fc0', '#ffffff'][i % 5], z: 6, a: i, va: .008 }); } }
-    shout(how === 'won' ? 'You did it!' : how === 'bed' ? 'Bedtime!' : 'Oh no!', how === 'won' ? ME : '#ffffff'); say(''); coach(); run.finish(); save();
+    playing = false; shake = 5; const r = run, how = w.phase; if (how !== 'bed') { const s = how === 'won' ? 'them' : 'me'; bits(fortX[s], fortY[s] - 8, '#cd9a62', 60, 9); if (how === 'won') { mood = ['cry', clock + 5000]; if (!calm) for (let i = 0; i < 90; i++) fx.push({ k: 'bit', x: Math.random() * G.W, y: -20 - Math.random() * 160, vx: (Math.random() - .5) * .04, vy: .1, t: 0, d: 2200, col: [ME, '#3f8fe0', '#5fae3f', '#ff8fc0', '#ffffff'][i % 5], z: 6, a: i, va: .008 }); } }
+    shout(how === 'won' ? 'You did it!' : how === 'bed' ? 'Bedtime!' : 'Oh no!', how === 'won' ? ME : '#ffffff'); say(''); coach(); run.finish(); news.push(...G.earn(meta, run, w)); saveMeta(); save();
     setTimeout(() => { if (run === r && !playing) show(how === 'bed' ? 'It got late, so nobody won. On to the next house.' : ''); }, 1500);
   }
 

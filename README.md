@@ -5,24 +5,28 @@ the rules of play as you go.
 
 ## Decided so far
 - One long winding road. No panning, no turns, real-time movement. Fort against fort.
-- **House rules are only ever yours.** Kids differ by their toys, stickers, towers and habits.
-- No difficulty levels. Early houses are easier, later kids are richer, sharper and have more walls.
-- One purse for everything: toys, towers, piggy bank, stickers, birthdays.
+- **House rules are only ever yours.** Kids differ by their toys, stickers, buildings and habits.
+- One purse for everything: toys, buildings, piggy bank, stickers, birthdays.
+- **Three building spots, one building each, one of two upgrades.** Towers defend; lemonade stand, workshop
+  and paint stand react to toys walking past or being sent, so they combine with rules and with each other.
+- **Four stickers per toy, two dealt each match.** Put one on, or both for double.
 - Order matters. Everyone marches at one pace, so the order you send is (mostly) the order that arrives.
 - Losing a wall throws the attackers back, so a match has comebacks.
 - Great runs can feel completely broken, but rarely. No upgrade is only a bigger number.
-- No sound, ever, so every hit has to be seen.
-- The game waits while you read a choice. There is no separate pause button (nobody used it).
+- No sound, ever, so every hit has to be seen. **Screen shake stays tiny**: only a falling wall, a hit on your
+  own fort, a Bear going down and the end of a match may move the screen.
+- The game waits while you read a choice.
+- Holding a toy button keeps sending for as long as the finger is down, also when the line is full.
 
 ## Three layers of progress
 | Layer | What | How long it lasts |
 | --- | --- | --- |
-| Match | Coins, birthdays (new toy + a rule), towers, one of two stickers per toy | Until the match ends |
+| Match | Coins, birthdays (new toy + a rule), buildings, stickers | Until the match ends |
 | Run | One rule made official after each win, then a trophy *or* fort repairs. Fort damage carries over | Until the run ends |
-| Permanent | Not built. New toys, rules, kids and starting choices. Options, never raw power | Forever |
+| Permanent | Toy chest (20 goals that unlock rules, stickers, buildings, trophies, kids and bags), bags with a trade-off, six streets that get harder | Forever |
 
-Runs differ through the opening rule (one of three) and a choice of two kids at every house.
-If a match reaches bedtime (5:30) it is called off: you move on without a prize. The last one plays to the end.
+A run is eight houses: a choice of two kids at each, your big sibling at the end. If a match reaches bedtime (5:30)
+it is called off: you move on without a prize. The last one plays to the end. Unlocks add options, never raw power.
 
 ## Prototype
 `prototype/` tests the loop. Open `prototype/index.html`.
@@ -31,8 +35,8 @@ If a match reaches bedtime (5:30) it is called off: you move on without a prize.
 - `toys.js`: every picture: toys (with their stickers on), towers, forts and damage, kids, icons, yards, houses.
 - `paper.js`: paper for the page: buttons, notes, signs and full-screen backgrounds, cut to each element's size.
 - `game.js`: the board, the controls and the screens
-- `balance.js`: headless bots. `node prototype/balance.js runs|kids|rules|trophies|solo|skill [n] [only]`.
-  `BOOST=.6,1.1,...` overrides how rich each house is, `SEED=12` shifts the seeds so runs can be split up.
+- `balance.js`: headless bots. `node prototype/balance.js runs|kids|rules|trophies|solo|skill|chest [n] [only]`.
+  `BOOST`, `SEED`, `TIER`, `BAG` and `NEW=1` (empty toy chest) change the setup, see the top of the file.
 - `playtest.js`: plays it with real taps on an emulated iPhone and saves screenshots.
 
 ## Look and controls
@@ -51,4 +55,7 @@ If a match reaches bedtime (5:30) it is called off: you move on without a prize.
    interest dropped around wave 5. The flag wasn't fun.
 3. Fort against fort, inspired by Age of War. The right direction, but repetitive by the second match,
    and no spending choice was hard. Rules applied to both sides.
-4. A run up the street, rules for the player only, stickers, trophies. Current.
+4. A run up the street, rules for the player only, stickers, trophies, then the crayon and cardboard look.
+   "Properly enjoyable", but the shake was far too much and it wanted more depth, length and difficulty.
+5. More of everything that worked: buildings, twenty stickers, 25 rules, eight houses, a toy chest, bags and
+   harder streets. Much less screen shake, faster hold to send. Current.
