@@ -38,7 +38,7 @@
   };
   const ORDER = ['S', 'P', 'R', 'B', 'X'];
   const AGES = [5, 6, 7, 8], BDAY = [45, 90, 150];
-  const PIG = [18, 30, 45], PIG_PAY = .5, DRIP = 1.7, BOUNTY = .3, WALL = 40, PITY = 30, QUEUE = 6, START = 24;
+  const PIG = [18, 30, 45], PIG_PAY = .5, DRIP = 1.7, BOUNTY = .3, WALL = 40, PITY = 30, QUEUE = 6, START = 24, GRAB = 1.1, DASH = 270, RUSH = 2, BACK = .4, REVENGE = .6;
   // Building spots: three for you, and never two of the same building. Your toys walk past them in order: right, middle, left.
   // Most only do something when a toy walks past, so what you send, and which building comes first, both matter.
   const BUILD = {
@@ -136,7 +136,7 @@
     hand:   { name: 'Party guests', text: 'On every birthday, one of each toy you have marches out for free.' },
     card:   { name: 'More cardboard', text: 'Your fort gets an extra wall, right now.' },
     magnet: { name: 'Coin magnet', text: 'Every toy you break drops one extra coin.' },
-    scream: { name: 'Epic tantrum', text: 'When you lose a wall, every toy near your fort that isn’t yours breaks.' },
+    scream: { name: 'Epic tantrum', text: 'When you lose a wall, twice as many toys tumble out of your toy box.' },
     keys:   { name: 'Spare key', text: 'The first thing you build in every match is free.' },
     pals:   { name: 'Old friends', text: 'After a win, up to 3 toys you still have on the road join you in the next match.' },
     jarful: { name: 'Change jar', text: 'After a win, keep up to 60 of your leftover coins for the next match.' },
@@ -160,12 +160,12 @@
     sib:   { name: 'Your big sibling', text: 'Has every toy there is, and hates losing.', stick: {}, rule: 'keepers', likes: { S: 2, P: 2, R: 2, B: 1.5, X: 3 }, army: 3, pig: 1.5, bday: 2.5, tower: 1.5, push: 40, age: 1, build: ['dart', 'shop'], from: 9, to: 9 },
   };
   // One entry per house: pocket money, how sharp they are, how many walls, how many extra stickers.
-  const STREET = [.7, 1.3, 1.85, 2.4, 3.8, 7, 11, 16].map((boost, i) => ({ boost, line: [1, 1.3, 1.6, 1.9, 2.3, 3.2, 4.2, 5.2][i], level: [0, 0, 1, 1, 1, 2, 2, 2][i], walls: [1, 2, 2, 3, 3, 4, 5, 5][i], age: [0, 0, 0, 0, 1, 1, 2, 2][i], stickers: [0, 0, 1, 1, 2, 3, 4, 5][i] }));
+  const STREET = [.8, 1.2, 1.55, 2.1, 3, 4.8, 7.6, 11.5].map((boost, i) => ({ boost, line: [1, 1.3, 1.6, 1.9, 2.3, 3.2, 4.2, 5.2][i], level: [0, 0, 1, 1, 1, 2, 2, 2][i], walls: [1, 2, 2, 3, 3, 4, 5, 5][i], age: [0, 0, 0, 0, 1, 1, 2, 2][i], stickers: [0, 0, 1, 1, 2, 3, 4, 5][i] }));
   // Harder streets. Win one to unlock the next. Each keeps everything from the ones before it.
   const TIERS = [
     { name: 'Your street', text: 'Eight houses, with your big sibling waiting in the last one.' },
     { name: 'Busy street', text: 'Every kid starts with something extra already built.' },
-    { name: 'Strict street', text: 'Bedtime is a minute earlier. Run out of time and you lose a wall.' },
+    { name: 'Strict street', text: 'Bedtime is a minute earlier. If you’re not ahead by then, you lose a wall.' },
     { name: 'Sticker street', text: 'Every kid has two more stickers.' },
     { name: 'Rainy street', text: 'Fixing your fort only puts back one wall.' },
     { name: 'Big kid street', text: 'From house 3 on, every kid starts a year older.' },
@@ -298,18 +298,23 @@
     /* ----- forts ----- */
     walls(side) { return Math.ceil(this[side].fort / WALL); }
     far(u) { return u.side === 'me' ? 1 - u.s / LEN : u.s / LEN; } // 0 at its own fort, 1 at the other one
-    // From house 3 on, a kid who loses a wall tips out the toy box: a rush of whatever they like best, paid for out of their savings
-    tipout() {
-      const p = this.them, likes = KIDS[this.kid].likes; let n = this.house < 2 ? 0 : this.house * 2 - 1; const can = ORDER.filter(k => UNITS[k].age <= p.age), all = can.reduce((a, k) => a + likes[k], 0); if (n) this.ev('tipout');
-      for (let i = 0; i < n; i++) { let r = this.rand() * all, k = can.find(k => (r -= likes[k]) <= 0) || 'S'; if (p.coins < UNITS[k].cost) k = 'S'; if (p.coins < UNITS[k].cost) return; p.coins -= UNITS[k].cost; p.tally[k]++; this.after(.5 + i * .16, () => this.spawn('them', k, 4)); }
+    // Whoever loses a wall tips out the toy box: a free rush of the toys they have. It grows as you go up the street
+    tipout(side, army) {
+      const p = this[side], likes = side === 'me' ? { S: 3, P: 2, R: 2, B: 1, X: .7 } : KIDS[this.kid].likes, can = ORDER.filter(k => this.may(side, k)), all = can.reduce((a, k) => a + likes[k], 0);
+      let left = (12 + this.house * 4 + army * REVENGE) * (side === 'me' && this.won('scream') ? 2 : 1);
+      for (let i = 0; i < 24 && left > 0; i++) { let r = this.rand() * all; const k = can.find(k => (r -= likes[k]) <= 0) || can[0]; left -= UNITS[k].cost; this.after(.4 + i * .13, () => this.spawn(side, k, side === 'me' ? LEN - 4 : 4, { derived: true, wild: 14 })); }
     }
-    // A wall falls: its owner throws a tantrum. Attackers go flying and the owner gets a little money.
+    // A wall falls. The toys that did it carry the cardboard home, so the next wall has to be won all over again.
+    // Toys you paid for bring back part of their price. The owner throws a tantrum: a little money, and the toy box tips out.
     tantrum(side) {
-      const back = side === 'me' ? -1 : 1, epic = side === 'me' && this.won('scream'); this[side].coins += PITY; if (side === 'them') this.tipout(); this[side].lost = (this[side].lost || 0) + 1; this.ev('tantrum', { side, left: this.walls(side) });
-      this.after(.02, () => this.units.forEach(u => { const f = this.far(u); if (u.side === side || !u.alive || f < .45) return; if (epic && f > .7) return this.hurt(u, 999, { side }); u.toss = back * (f - .3) * LEN / .5; u.cd = 1; this.hurt(u, 3, { side }); }));
+      const foe = other(side); this[side].coins += PITY; this[side].lost = (this[side].lost || 0) + 1; this.ev('tantrum', { side, left: this.walls(side) }); this.tipout(side, this.units.reduce((n, u) => n + (u.alive && u.side === foe ? UNITS[u.type].cost * u.hp / UNITS[u.type].hp : 0), 0));
+      this.after(.02, () => this.units.forEach(u => { if (u.side === side || !u.alive) return; this.goHome(u); }));
     }
+    // A toy that reaches the fort tears off a piece of cardboard and runs home with it. One go each: nobody camps at the gate
+    grab(u) { const c = UNITS[u.type].cost, k = u.max < UNITS[u.type].hp ? .5 : 1; this.ram(u, (1 + c * GRAB) * k * u.size); if (u.alive) this.goHome(u); }
+    goHome(u) { u.alive = false; const n = u.derived || u.copy ? 0 : UNITS[u.type].cost * BACK * (u.max < UNITS[u.type].hp ? .5 : 1); this[u.side].coins += n; this.ev('home', { u, n }); }
     ram(u, dmg) {
-      dmg = Math.round(dmg * (u.type === 'X' ? 3 : 1.5) * (this.t >= SUGAR ? 2 : 1)); const side = other(u.side), p = this[side], n = this.walls(side); if (this.t < (p.safe || 0)) return;
+      dmg = dmg * (this.t >= SUGAR ? 1.5 : 1); const side = other(u.side), p = this[side], n = this.walls(side); if (this.t < (p.safe || 0)) return;
       p.fort = Math.max(0, (n - 1) * WALL, p.fort - dmg); p.tally.hurt += dmg; this.ev('ram', { u, dmg, side }); if (p.fort > 0 && this.walls(side) < n) { p.safe = this.t + 1.5; this.tantrum(side); }
     }
 
@@ -340,21 +345,22 @@
       }
       this.move(dt); this.fly(dt); this.units = this.units.filter(u => u.alive);
       if (!this.me.fort || !this.them.fort) { this.phase = this.me.fort ? 'won' : 'lost'; this.ev('over'); }
-      else if (this.t >= this.bed && !this.last) { this.phase = 'bed'; this.ev('over'); }                        // called off: you move on, empty-handed
+      else if (this.t >= this.bed && !this.last) { this.points = (this.them.lost || 0) - (this.me.lost || 0); this.phase = this.points > 0 ? 'won' : 'bed'; this.ev('over'); }                        // called off: you move on, empty-handed
       else if (this.t >= this.bed && !this.awake) { this.awake = true; this.ev('awake'); }                       // the last match goes on, with towers asleep
       else if (this.t >= this.bed + 150) { this.phase = this.me.fort / this.me.max >= this.them.fort / this.them.max ? 'won' : 'lost'; this.ev('over'); }
     }
+    // On the last stretch of road toys charge: they run at the fort and don't stop for anyone. That way a decent attack always does something
     move(dt) {
       const us = this.units, ready = [];
       for (const u of us) {
         if (!u.alive) continue; if (u.stun > 0) { u.stun -= dt; u.go = 0; continue; } if (u.toss) { u.s += u.toss * dt; u.air = (u.air || 0) + dt; if (u.air > .5) { u.toss = 0; u.air = 0; } continue; }
-        const d = UNITS[u.type], st = this[u.side].stick[u.type] || NONE, dir = u.side === 'me' ? -1 : 1, v = (d.speed || MARCH) * (st.includes('stampede') ? 1.75 : 1) * (u.wild > 0 ? 1.5 : 1) * (u.slow > 0 ? .5 : 1) * (1 - .15 * (u.pins || 0)) * dt, far = st.includes('far') ? 44 : 0;
-        u.age += dt; u.cd -= dt * (u.wild > 0 ? 2 : 1) * (u.slow > 0 ? .5 : 1); u.wild -= dt; u.slow -= dt; u.go = 0;
+        const d = UNITS[u.type], st = this[u.side].stick[u.type] || NONE, dir = u.side === 'me' ? -1 : 1, dash = (u.side === 'me' ? u.s : LEN - u.s) < DASH, v = (d.speed || MARCH) * (dash ? RUSH : 1) * (st.includes('stampede') ? 1.75 : 1) * (u.wild > 0 ? 1.5 : 1) * (u.slow > 0 ? .5 : 1) * (1 - .15 * (u.pins || 0)) * dt, far = st.includes('far') ? 44 : 0;
+        u.age += dt; u.cd -= dt * (u.wild > 0 ? 2 : 1) * (u.slow > 0 ? .5 : 1); u.wild -= dt; u.slow -= dt; u.go = 0; u.dash = dash;
         if (this.on(u.side, 'fuse') && (u.age > 35 || (u.side === 'me' ? u.s : LEN - u.s) < 26)) { this.fire(u.side, 'fuse'); this.burst(u, 8, 62); if ((u.side === 'me' ? u.s : LEN - u.s) < 60) this.ram(u, 4 + UNITS[u.type].cost * .5); this.hurt(u, 999, { side: other(u.side) }); continue; }
         if (st.includes('honey') && (u.sweet = (u.sweet || 0) + dt) > 1) { u.sweet = 0; us.forEach(o => { if (o.alive && o.side === u.side && o !== u && o.hp < o.max && Math.hypot(o.s - u.s, o.l - u.l) < 70) { o.hp = Math.min(o.max, o.hp + 2); this.ev('heal', { u: o }); } }); }
         if (st.includes('roar') && (u.trick = (u.trick || 0) + dt) > 4.5) { u.trick = 0; const hit = us.filter(o => o.alive && o.side !== u.side && Math.hypot(o.s - u.s, o.l - u.l) < 74); if (hit.length) { this.ev('roar', { u }); hit.forEach(o => { this.knock(o, dir * 46, true); o.cd = Math.max(o.cd, .5); }); } else u.trick = 4.5; }
         let foe = null, fd = 1e9;
-        if (!st.includes('ram')) for (const o of us) if (o.alive && o.side !== u.side) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < fd) { fd = q; foe = o; } }
+        if (!st.includes('ram') && !dash) for (const o of us) if (o.alive && o.side !== u.side && (o.s - u.s) * dir > -8) { const q = Math.hypot(o.s - u.s, o.l - u.l); if (q < fd) { fd = q; foe = o; } }
         const reach = foe ? d.reach + far + d.r * u.size + UNITS[foe.type].r * foe.size : 0, gate = (u.side === 'me' ? u.s : LEN - u.s) - 14;
         if (st.includes('skate') && foe && fd < 44) { u.s = u.side === 'me' ? Math.min(LEN - 30, u.s + v * 1.5) : Math.max(30, u.s - v * 1.5); u.go = 1; if (u.cd <= 0) { u.cd = d.rate; ready.push([u, foe]); } }
         else if (foe && fd <= reach) { if (u.cd <= 0) { u.cd = d.rate; ready.push([u, foe]); } }
@@ -365,7 +371,7 @@
       for (const [u, o] of ready) {
         u.lunge = 1; const d = UNITS[u.type], st = this[u.side].stick[u.type] || NONE, back = u.side === 'me' ? -1 : 1;
         if (u.type === 'B') { this.burst(u, u.dmg, st.includes('wide') ? 72 : 52); if (!o) this.ram(u, 18); if (st.includes('taxi')) for (const k of [-1, 1]) this.after(.12, () => this.spawn(u.side, 'S', u.s + k * 5, { derived: true, l: k * 9 })); if (st.includes('tank') && !u.used) { u.used = true; u.cd = 1.1; u.s = Math.max(4, Math.min(LEN - 4, u.s - back * 12)); continue; } u.alive = false; this.ev('break', { u, chain: this.chain }); this.wake(u); continue; }
-        if (!o) { this.ram(u, u.dmg); continue; }
+        if (!o) { this.grab(u); continue; }
         if (st.includes('pile') && us.filter(x => x.alive && x.side === u.side && x.type === 'S' && Math.hypot(x.s - u.s, x.l - u.l) < 40).length > 2) u.many = 2; else u.many = 1;
         this.strike(u, o, u.dmg * u.many); if (st.includes('hug') && o.alive) o.toss = back * 230, o.cd = 1;
         if (st.includes('splash')) { this.ev('wet', { s: o.s, l: o.l }); us.forEach(x => { if (x !== o && x.alive && x.side !== u.side && Math.hypot(x.s - o.s, x.l - o.l) < 30) this.hurt(x, u.dmg * .75, { side: u.side, u, dart: true, bounced: true }); }); }
@@ -373,7 +379,7 @@
         if (st.includes('fists')) { this.ev('boom', { s: o.s, l: o.l, r: 34 }); us.forEach(x => { if (x !== o && x.alive && x.side !== u.side && Math.hypot(x.s - o.s, x.l - o.l) < 36) { this.knock(x, back * 10, true); this.hurt(x, u.dmg / 2, { side: u.side, u }); } }); }
         u.fresh = false;
       }
-      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j], ds = b.s - a.s; if (ds > 40 || ds < -40) continue; // elbow room
+      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = us[i], b = us[j], ds = b.s - a.s; if (ds > 40 || ds < -40 || !a.alive || !b.alive) continue; // elbow room. Enemies can squeeze past each other
         const dl = b.l - a.l, need = (UNITS[a.type].r * a.size + UNITS[b.type].r * b.size) * .92, q = Math.hypot(ds, dl) || .01; if (q >= need) continue;
         const wa = UNITS[a.type].r ** 2, wb = UNITS[b.type].r ** 2, k = (need - q) * .35 / q, ka = k * wb / (wa + wb), kb = k * wa / (wa + wb); a.s -= ds * ka; a.l -= dl * ka; b.s += ds * kb; b.l += dl * kb; }
       for (const u of us) { u.l = Math.max(-HALF, Math.min(HALF, u.l)); u.s = Math.max(4, Math.min(LEN - 4, u.s)); }
@@ -507,9 +513,10 @@
     group() { const w = this.w, p = w[this.side]; let left = w.room(this.side) - p.queue.length; const got = [], c0 = p.coins; while (left-- > 0) { const k = this.best(); if (!k) break; got.push(k); p.coins -= UNITS[k].cost; } p.coins = c0; const rank = { X: 0, R: 1, S: 2, P: 3, B: 4 }; got.sort((a, b) => rank[a] - rank[b]).forEach(k => w.send(this.side, k)); }
   }
 
+  const CHANCES = 1; // how many lost matches a run survives
   /* ---------- a run: eight houses up the street ---------- */
   class Run {
-    constructor(seed = 1, o = {}) { const n = o.bag === 'tool' ? 2 : 3; Object.assign(this, { rnd: seed | 0 || 1, tier: o.tier || 0, bag: o.bag || 'school', locked: o.locked || [], friends: [], saved: 0, glossy: {}, house: 0, step: 'first', beaten: false, rules: [], trophies: [], walls: n, maxWalls: n, met: [], offer: {}, dare: '', stake: '', extra: '', dared: false, dares: 0, world: null, time: 0, chain: 0, choices: [] }); this.choices = this.fresh(3); }
+    constructor(seed = 1, o = {}) { const n = o.bag === 'tool' ? 2 : 3; Object.assign(this, { rnd: seed | 0 || 1, tier: o.tier || 0, bag: o.bag || 'school', locked: o.locked || [], friends: [], saved: 0, glossy: {}, house: 0, step: 'first', beaten: false, rules: [], trophies: [], walls: n, maxWalls: n, met: [], offer: {}, dare: '', stake: '', extra: '', dared: false, dares: 0, losses: 0, world: null, time: 0, chain: 0, choices: [] }); this.choices = this.fresh(3); }
     fresh(n, not = []) { return offer(this, Object.keys(RULES).filter(r => !this.rules.includes(r) && !not.includes(r) && !this.locked.includes('r.' + r)), n, this.rules, this.trophies.includes('clip') ? CLIP : LUCK); } // rules you could still get
     static load(d) { const r = new Run(1); Object.assign(r, d); if (d.world) r.world = World.load(d.world); return r; }
     save() { return { ...this, world: this.world ? this.world.save() : null }; }
@@ -522,9 +529,10 @@
       const w = this.world; this.time += w.t; this.chain = Math.max(this.chain, w.bestChain); this.walls = Math.max(0, w.walls('me')); this.house++; const won = this.beaten = w.phase === 'won'; this.dared = won && !!this.dare && !(this.dare === 'wall' && w.me.lost); if (this.dared) this.dares++; this.extra = this.dared ? this.stake : '';
       this.friends = won && w.won('pals') ? w.units.filter(u => u.alive && u.side === 'me').map(u => u.type).sort((a, b) => UNITS[b].cost - UNITS[a].cost).slice(0, 3) : []; this.saved = won && w.won('jarful') ? Math.min(60, w.me.coins) : 0;
       if (won && w.won('glossy') && w.first) (this.glossy[w.first[0]] ||= []).push(w.first[1]);
-      if (w.phase === 'lost') { this.house--; this.step = 'lost'; } else if (w.last) this.step = 'won'; else if (w.phase === 'bed') { if (this.tier >= 2) this.walls = Math.max(1, this.walls - 1); this.street(); }
+      if (w.phase === 'lost') { this.house--; if ((this.losses || 0) < CHANCES && this.rules.length) { this.losses = (this.losses || 0) + 1; this.step = 'give'; this.choices = [...this.rules]; } else this.step = 'lost'; } else if (w.last) this.step = 'won'; else if (w.phase === 'bed') { if (this.tier >= 2) this.walls = Math.max(1, this.walls - 1); this.street(); }
       else { this.step = 'official'; const mine = KIDS[w.kid].rule, all = [...new Set([...w.today, this.rules.includes(mine) ? this.fresh(1, w.today)[0] : mine])].filter(Boolean); while (all.length < (this.extra === 'rules' ? 3 : 2)) all.push(...this.fresh(1, all)); this.choices = all; } // already have theirs? They think of a new one
     }
+    give(r) { this.rules = this.rules.filter(x => x !== r); this.walls = Math.min(this.maxWalls, 2); if (this.house < STREET.length - 1) this.house++; this.street(); } // they take a rule, you patch the fort and move on. The last house is a rematch
     official(r) { if (r) this.rules.push(r); if (this.extra === 'rules') { this.extra = ''; this.choices = this.choices.filter(x => x !== r); return; } this.spoils(); }
     spoils() { this.step = 'spoils'; const hurt = this.walls < this.maxWalls; if (this.bag === 'book' && !hurt) return this.street(); this.choices = this.bag === 'book' ? [] : draw(this, Object.keys(TROPHIES).filter(k => !this.trophies.includes(k) && !this.locked.includes('t.' + k)), hurt && !this.extra ? 2 : 3); if (hurt) this.choices.push('fix'); }
     take(t) { if (t === 'fix') this.walls = Math.min(this.maxWalls, this.walls + (this.tier >= 4 ? 1 : 2)); else { this.trophies.push(t); if (t === 'card') { this.maxWalls++; this.walls++; } } if (this.extra === 'two') { this.extra = ''; this.choices = this.choices.filter(x => x !== t); if (this.choices.length) return; } this.street(); }

@@ -14,10 +14,15 @@ the rules of play as you go.
 - **Loopholes: 12 pairs of rules that make something new together.** Each rule has at most one partner, and cards
   always show it, so a run can be planned. They are the main strategy of a run.
 - **Dares: from house 2 on, one of the two kids asks for a handicap** and gives a bigger prize (two rules, or two things).
-- A kid who loses a wall tips out the toy box (from house 3 on), so every wall is followed by a counterattack.
+- **No all or nothing.** The bug behind it: attackers got stuck on fresh toys at the gate, so only an overwhelming army
+  could score. Now a decent attack always does something:
+  - On the last stretch of road toys *charge*: they run at the fort and ignore everyone. Each one tears off a piece and
+    runs home with it. (A chalk line where toys hurt the fort from a distance was tried and rejected.)
+  - When a wall falls, the attackers run home with the cardboard (toys you paid for pay back 40%), and whoever lost the
+    wall tips out the toy box: a free rush that grows with the army that did it.
+  - The first lost match of a run costs one rule, not the run.
 - **Four stickers per toy, two dealt each match.** Put one on, or both for double.
 - Order matters. Everyone marches at one pace, so the order you send is (mostly) the order that arrives.
-- Losing a wall throws the attackers back, so a match has comebacks.
 - Great runs can feel completely broken, but rarely. No upgrade is only a bigger number.
 - No sound, ever, so every hit has to be seen. **Screen shake stays tiny**: only a falling wall, a hit on your
   own fort, a Bear going down and the end of a match may move the screen.
@@ -38,7 +43,8 @@ the rules of play as you go.
 | Permanent | Toy chest (23 goals that unlock rules, stickers, buildings, trophies, kids and bags), bags with a trade-off, six streets that get harder | Forever |
 
 A run is eight houses: a choice of two kids at each, your big sibling at the end. If a match reaches bedtime (5:30)
-it is called off: you move on without a prize. The last one plays to the end. Unlocks add options, never raw power.
+whoever smashed more walls wins. If you weren't ahead, you move on without a prize. Lose a match and you give up a rule,
+patch your fort to 2 walls and move on. Lose a second and the run is over. The last match has no bedtime. Unlocks add options, never raw power.
 
 ## Prototype
 `prototype/` tests the loop. Open `prototype/index.html`.
@@ -71,4 +77,5 @@ it is called off: you move on without a prize. The last one plays to the end. Un
    "Properly enjoyable", but the shake was far too much and it wanted more depth, length and difficulty.
 5. More of everything that worked: buildings, twenty stickers, 25 rules, eight houses, a toy chest, bags and
    harder streets. Much less screen shake, faster hold to send. Fun, but the money ran away and it wanted more strategy.
-6. Strategy: loopholes, dares, two new buildings, one of each, order matters. Eight flat rules rebuilt. All wording redone. Current.
+6. Strategy: loopholes, dares, two new buildings, one of each, order matters. Eight flat rules rebuilt. All wording redone. Fun, but matches and runs were all or nothing.
+7. Closer matches: charges, toy box rushes, a second chance. Current.
